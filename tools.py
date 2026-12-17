@@ -4,15 +4,19 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import threading
 import time
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
 import psutil
+
+from confirmation import ConfirmationStore
 
 DANGEROUS_KEYWORDS = (
     "rm ", "rm -", "del ", "rmdir", "format ", "shutdown", "reboot",
@@ -111,8 +115,35 @@ def list_processes(top_n: int = 10) -> list[dict[str, Any]]:
     return procs[:max(1, min(top_n, 50))]
 
 
+# Todo comando shell passa por confirmação do usuário no HUD, perigoso ou não:
+# uma lista de palavras não pega `powershell -enc ...`, `ri -r`, etc. A lista
+# acima só decide se o HUD mostra o aviso de "potencialmente destrutivo".
+CONFIRMATIONS = ConfirmationStore()
+MAX_COMMAND_CHARS = 2000
+
+
 def execute_shell(command: str, timeout: int = 30) -> dict[str, Any]:
+    if not isinstance(command, str) or not command.strip():
+        return {"error": "comando vazio."}
+    if len(command) > MAX_COMMAND_CHARS:
+        return {"error": f"comando longo demais (máximo {MAX_COMMAND_CHARS} caracteres)."}
+    try:
+        timeout = max(1, min(int(timeout), 300))
+    except (TypeError, ValueError):
+        timeout = 30
     is_dangerous = any(kw in command.lower() for kw in DANGEROUS_KEYWORDS)
+
+    outcome = CONFIRMATIONS.ask(command, timeout, is_dangerous)
+    if outcome != "approved":
+        reason = ("o usuário recusou este comando." if outcome == "denied"
+                  else "o prazo de confirmação na tela venceu.")
+        return {"command": command, "executed": False, "dangerous": is_dangerous,
+                "error": f"NÃO executado: {reason}"}
+    return _run_shell(command, timeout, is_dangerous)
+
+
+def _run_shell(command: str, timeout: int, is_dangerous: bool) -> dict[str, Any]:
+    """Executa de fato. Só execute_shell() chama, depois da confirmação."""
     try:
         result = subprocess.run(
             command, shell=True, capture_output=True, text=True, timeout=timeout,
@@ -256,20 +287,114 @@ WINDOWS_APP_ALIASES = {
 }
 
 
-def open_app(name: str) -> dict[str, Any]:
-    """Abre um aplicativo pelo nome (alias) ou caminho."""
-    key = name.strip().lower()
-    target = WINDOWS_APP_ALIASES.get(key, name)
-    is_windows = platform.system() == "Windows"
+# Caminho explícito só abre programas, pastas e documentos inertes. Scripts e
+# instaladores (.bat, .ps1, .vbs, .msi, .reg...) equivalem a rodar um comando e
+# têm de passar por execute_shell, que pede confirmação.
+_OPENABLE_SUFFIXES = {
+    ".exe", ".lnk", ".pdf", ".txt", ".md", ".png", ".jpg", ".jpeg", ".gif",
+    ".mp3", ".wav", ".mp4", ".mkv", ".docx", ".xlsx", ".pptx",
+}
+
+
+def _fold(text: str) -> str:
+    """Minúsculas e sem acento (o atalho de voz do brain.py já chega assim)."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).split())
+
+
+def _app_paths_lookup(name: str) -> str | None:
+    """Registro "App Paths": é onde o `start` do Windows acha chrome, firefox etc."""
+    import winreg
+    exe = name if name.lower().endswith(".exe") else name + ".exe"
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            value = winreg.QueryValue(root, rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe}")
+        except OSError:
+            continue
+        path = os.path.expandvars(value).strip().strip('"')
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+_START_APPS: dict[str, Any] = {"t": 0.0, "apps": []}
+
+
+def _start_menu_apps() -> list[tuple[str, str]]:
+    """(nome, AppID) de tudo no menu Iniciar, inclusive apps da Store. Cache de 5 min."""
+    if _START_APPS["apps"] and time.monotonic() - _START_APPS["t"] < 300:
+        return _START_APPS["apps"]
+    # Comando constante: nada do que o usuário/LLM escreveu entra aqui.
+    script = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+              "ConvertTo-Json -Compress @(Get-StartApps | Select-Object Name,AppID)")
     try:
-        if is_windows:
-            if target.startswith("ms-settings:") or target.startswith("http"):
-                os.startfile(target)
-            elif shutil.which(target):
-                subprocess.Popen([target], shell=False)
-            else:
-                # Fallback: deixa o shell encontrar (apps na PATH ou no menu Iniciar)
-                subprocess.Popen(["cmd", "/c", "start", "", target], shell=False)
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, timeout=15, creationflags=0x08000000,  # CREATE_NO_WINDOW
+        ).stdout
+        apps = [(a["Name"], a["AppID"]) for a in json.loads(out.decode("utf-8-sig"))]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return []
+    _START_APPS.update(t=time.monotonic(), apps=apps)
+    return apps
+
+
+def _match_start_menu(name: str) -> str | None:
+    wanted = _fold(name)
+    apps = [(_fold(n), app_id) for n, app_id in _start_menu_apps()]
+    for n, app_id in apps:
+        if n == wanted:
+            return app_id
+    if len(wanted) < 3:
+        return None
+    words = wanted.split()
+    partial = [
+        (not n.startswith(wanted), len(n), app_id) for n, app_id in apps
+        if all(re.search(rf"\b{re.escape(w)}", n) for w in words)
+        and not re.search(r"\b(uninstall|desinstalar|remover)\b", n)
+    ]
+    return min(partial)[2] if partial else None
+
+
+def _resolve_windows_app(name: str) -> str | None:
+    """Traduz o pedido para um alvo que existe de verdade, ou None.
+
+    Nenhum texto livre chega ao Windows: o retorno é sempre um arquivo
+    existente, um AppID do menu Iniciar ou uma URI ms-settings validada."""
+    if re.fullmatch(r"ms-settings:[a-zA-Z0-9-]*", name):
+        return name
+    if re.match(r"[a-zA-Z]:[\\/]", name):
+        if ":" in name[2:]:
+            return None  # fluxo alternativo do NTFS (arquivo.txt:outro.exe)
+        p = Path(name)
+        if p.is_dir() or (p.is_file() and p.suffix.lower() in _OPENABLE_SUFFIXES):
+            return str(p)
+        return None
+    if re.search(r'[\\/:*?"<>|\x00-\x1f]', name):
+        return None  # inválido em nome de programa; barra também UNC e outras URIs
+    found = shutil.which(name) or _app_paths_lookup(name)
+    if found:
+        return os.path.abspath(found)
+    app_id = _match_start_menu(name)
+    return f"shell:AppsFolder\\{app_id}" if app_id else None
+
+
+def open_app(name: str) -> dict[str, Any]:
+    """Abre um aplicativo pelo nome (alias, PATH ou menu Iniciar) ou caminho."""
+    name = str(name).strip()
+    if not name or len(name) > 260:
+        return {"ok": False, "error": "nome de aplicativo inválido."}
+    aliases = {_fold(k): v for k, v in WINDOWS_APP_ALIASES.items()}
+    target = aliases.get(_fold(name), name)
+    try:
+        if platform.system() == "Windows":
+            if target.lower().startswith(("http://", "https://")):
+                return open_url(target)
+            resolved = _resolve_windows_app(target)
+            if resolved is None:
+                return {"ok": False, "error": f"aplicativo '{name}' não encontrado.", "target": target}
+            # ShellExecute, sem passar por cmd.exe: não há metacaractere a interpretar.
+            os.startfile(resolved)
         else:
             subprocess.Popen([target])
         return {"ok": True, "opened": target}
@@ -333,12 +458,94 @@ def get_active_window() -> dict[str, Any]:
         return {"error": str(e)}
 
 
+# Teclado simulado consegue abrir um terminal (Win+R, menu Iniciar) e digitar um
+# comando nele, o que contornaria a confirmação do execute_shell. Por isso tudo
+# pede confirmação, menos estas teclas, que não escrevem, colam nem acionam nada.
+_FREE_KEYS = {
+    "esc", "escape", "space", "tab", "up", "down", "left", "right",
+    "home", "end", "pageup", "pagedown", "pgup", "pgdn", "f11",
+    "playpause", "nexttrack", "prevtrack", "volumeup", "volumedown", "volumemute",
+}
+_FREE_HOTKEYS = {
+    ("alt", "tab"), ("ctrl", "tab"), ("ctrl", "c"), ("ctrl", "a"), ("win", "d"),
+}
+
+
+def _user32():
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32")
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    u.GetWindowThreadProcessId.restype = wintypes.DWORD
+    u.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    return u
+
+
+def _foreground_window() -> tuple[int, str] | None:
+    """(handle, título) da janela em foco. None fora do Windows."""
+    if platform.system() != "Windows":
+        return None
+    import ctypes
+    u = _user32()
+    hwnd = u.GetForegroundWindow()
+    if not hwnd:
+        return None
+    buf = ctypes.create_unicode_buffer(200)
+    u.GetWindowTextW(hwnd, buf, 200)
+    return hwnd, buf.value
+
+
+def _restore_foreground(hwnd: int) -> bool:
+    """Devolve o foco a `hwnd` (o clique no HUD o tirou) e confere que voltou."""
+    import ctypes
+    u = _user32()
+    current = u.GetForegroundWindow()
+    if current != hwnd:
+        # O Windows só deixa trocar o foco quem divide a fila de entrada com a
+        # janela que o tem agora.
+        me = ctypes.WinDLL("kernel32").GetCurrentThreadId()
+        other = u.GetWindowThreadProcessId(current, None) if current else 0
+        attached = bool(other) and bool(u.AttachThreadInput(me, other, True))
+        try:
+            u.SetForegroundWindow(hwnd)
+        finally:
+            if attached:
+                u.AttachThreadInput(me, other, False)
+        time.sleep(0.2)
+    return u.GetForegroundWindow() == hwnd
+
+
+def _confirm_keyboard(what: str) -> str | None:
+    """Pede confirmação pra digitar na janela em foco. Devolve o erro, ou None se pode."""
+    window = _foreground_window()
+    if window is None:
+        return "NÃO executado: não foi possível identificar a janela em foco."
+    hwnd, title = window
+    title = " ".join(title.split()) or "(sem título)"
+    outcome = CONFIRMATIONS.ask(f"Janela: {title}\n{what}", 0, kind="keyboard")
+    if outcome == "denied":
+        return "NÃO executado: o usuário recusou."
+    if outcome != "approved":
+        return "NÃO executado: o prazo de confirmação na tela venceu."
+    if not _restore_foreground(hwnd):
+        return "NÃO executado: a janela de destino perdeu o foco."
+    return None
+
+
 def type_text(text: str, interval: float = 0.02) -> dict[str, Any]:
-    """Digita texto na janela ativa."""
+    """Digita texto na janela ativa, depois da confirmação do usuário."""
+    if not isinstance(text, str) or not text or len(text) > MAX_COMMAND_CHARS:
+        return {"ok": False, "error": f"texto inválido (de 1 a {MAX_COMMAND_CHARS} caracteres)."}
     try:
         import pyautogui
     except ImportError:
         return {"error": "pyautogui indisponível."}
+    error = _confirm_keyboard(f"Digitar: {text}")
+    if error:
+        return {"ok": False, "error": error}
     try:
         pyautogui.write(text, interval=interval)
         return {"ok": True, "chars": len(text)}
@@ -348,26 +555,33 @@ def type_text(text: str, interval: float = 0.02) -> dict[str, Any]:
 
 def press_key(key: str) -> dict[str, Any]:
     """Pressiona uma tecla (ex: 'enter', 'esc', 'win', 'space')."""
-    try:
-        import pyautogui
-    except ImportError:
-        return {"error": "pyautogui indisponível."}
-    try:
-        pyautogui.press(key)
-        return {"ok": True, "key": key}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+    return _press_keys([key])
 
 
 def hotkey(*keys: str) -> dict[str, Any]:
     """Pressiona combinação de teclas (ex: hotkey('ctrl','c'))."""
+    return _press_keys(list(keys))
+
+
+def _press_keys(keys: list[str]) -> dict[str, Any]:
+    if not keys or len(keys) > 5 or not all(isinstance(k, str) for k in keys):
+        return {"ok": False, "error": "teclas inválidas."}
+    # A partir daqui só vale o nome normalizado: é ele que se confere e se aperta.
+    keys = [k.strip().lower() for k in keys]
+    if not all(keys):
+        return {"ok": False, "error": "teclas inválidas."}
     try:
         import pyautogui
     except ImportError:
         return {"error": "pyautogui indisponível."}
+    free = keys[0] in _FREE_KEYS if len(keys) == 1 else tuple(keys) in _FREE_HOTKEYS
+    if not free:
+        error = _confirm_keyboard(f"Teclas: {' + '.join(keys)}")
+        if error:
+            return {"ok": False, "error": error}
     try:
         pyautogui.hotkey(*keys)
-        return {"ok": True, "keys": list(keys)}
+        return {"ok": True, "keys": keys}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -581,7 +795,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     _fn("get_system_status", "Status do sistema: CPU, RAM, disco, uptime."),
     _fn("list_processes", "Processos mais ativos por CPU.",
         {"top_n": {"type": "integer", "default": 10}}),
-    _fn("execute_shell", "Executa um comando shell. Comandos destrutivos ficam marcados.",
+    _fn("execute_shell", "Executa um comando shell. O sistema pede a confirmação do usuário na tela antes de rodar.",
         {"command": {"type": "string"}, "timeout": {"type": "integer", "default": 30}}, ["command"]),
     _fn("read_file", "Lê o conteúdo (texto) de um arquivo.",
         {"path": {"type": "string"}}, ["path"]),
@@ -618,7 +832,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         {"title": {"type": "string"}}, ["title"]),
     _fn("get_active_window", "Retorna o título da janela em foco."),
 
-    _fn("type_text", "Digita texto na janela ativa.",
+    _fn("type_text", "Digita texto na janela ativa. O sistema pede a confirmação do usuário na tela.",
         {"text": {"type": "string"}, "interval": {"type": "number", "default": 0.02}}, ["text"]),
     _fn("press_key", "Pressiona uma tecla (enter, esc, space, win, f5, ...).",
         {"key": {"type": "string"}}, ["key"]),
@@ -656,6 +870,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
 def _hotkey_dispatch(keys=None, **rest):
     if keys is None:
         keys = list(rest.values())
+    if isinstance(keys, str):
+        keys = keys.split("+")  # "ctrl+c"
     return hotkey(*keys)
 
 
@@ -769,10 +985,19 @@ def _normalize_args(fn, args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# Estas poderiam "apertar" o botão de confirmar no lugar do usuário.
+_KEYBOARD_TOOLS = {"type_text", "press_key", "hotkey"}
+
+
 def call_tool(name: str, args: dict[str, Any]) -> str:
     fn = TOOL_REGISTRY.get(name)
     if fn is None:
         return json.dumps({"error": f"ferramenta desconhecida: {name}"}, ensure_ascii=False)
+    if name in _KEYBOARD_TOOLS and CONFIRMATIONS.pending():
+        return json.dumps(
+            {"error": "teclado simulado bloqueado: há uma confirmação pendente na tela."},
+            ensure_ascii=False,
+        )
     norm_args = _normalize_args(fn, args or {})
     try:
         result = fn(**norm_args)

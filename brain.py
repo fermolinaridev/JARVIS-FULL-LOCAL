@@ -176,6 +176,8 @@ class Brain:
         yield {"type": "tool_call", "name": tool_name, "args": args}
         result = call_tool(tool_name, args)
         yield {"type": "tool_result", "name": tool_name, "result": result}
+        if tool_name == "open_app" and not json.loads(result).get("ok"):
+            confirm_msg = f"Não consegui abrir {args.get('name')}, {USER_TITLE}."
         yield {"type": "assistant_start"}
         for ch in confirm_msg:
             yield {"type": "token", "text": ch}

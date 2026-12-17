@@ -4,15 +4,19 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import threading
 import time
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
 import psutil
+
+from confirmation import ConfirmationStore
 
 DANGEROUS_KEYWORDS = (
     "rm ", "rm -", "del ", "rmdir", "format ", "shutdown", "reboot",
@@ -111,8 +115,35 @@ def list_processes(top_n: int = 10) -> list[dict[str, Any]]:
     return procs[:max(1, min(top_n, 50))]
 
 
+# Todo comando shell passa por confirmação do usuário no HUD, perigoso ou não:
+# uma lista de palavras não pega `powershell -enc ...`, `ri -r`, etc. A lista
+# acima só decide se o HUD mostra o aviso de "potencialmente destrutivo".
+CONFIRMATIONS = ConfirmationStore()
+MAX_COMMAND_CHARS = 2000
+
+
 def execute_shell(command: str, timeout: int = 30) -> dict[str, Any]:
+    if not isinstance(command, str) or not command.strip():
+        return {"error": "comando vazio."}
+    if len(command) > MAX_COMMAND_CHARS:
+        return {"error": f"comando longo demais (máximo {MAX_COMMAND_CHARS} caracteres)."}
+    try:
+        timeout = max(1, min(int(timeout), 300))
+    except (TypeError, ValueError):
+        timeout = 30
     is_dangerous = any(kw in command.lower() for kw in DANGEROUS_KEYWORDS)
+
+    outcome = CONFIRMATIONS.ask(command, timeout, is_dangerous)
+    if outcome != "approved":
+        reason = ("o usuário recusou este comando." if outcome == "denied"
+                  else "o prazo de confirmação na tela venceu.")
+        return {"command": command, "executed": False, "dangerous": is_dangerous,
+                "error": f"NÃO executado: {reason}"}
+    return _run_shell(command, timeout, is_dangerous)
+
+
+def _run_shell(command: str, timeout: int, is_dangerous: bool) -> dict[str, Any]:
+    """Executa de fato. Só execute_shell() chama, depois da confirmação."""
     try:
         result = subprocess.run(
             command, shell=True, capture_output=True, text=True, timeout=timeout,
@@ -256,20 +287,114 @@ WINDOWS_APP_ALIASES = {
 }
 
 
-def open_app(name: str) -> dict[str, Any]:
-    """Abre um aplicativo pelo nome (alias) ou caminho."""
-    key = name.strip().lower()
-    target = WINDOWS_APP_ALIASES.get(key, name)
-    is_windows = platform.system() == "Windows"
+# Caminho explícito só abre programas, pastas e documentos inertes. Scripts e
+# instaladores (.bat, .ps1, .vbs, .msi, .reg...) equivalem a rodar um comando e
+# têm de passar por execute_shell, que pede confirmação.
+_OPENABLE_SUFFIXES = {
+    ".exe", ".lnk", ".pdf", ".txt", ".md", ".png", ".jpg", ".jpeg", ".gif",
+    ".mp3", ".wav", ".mp4", ".mkv", ".docx", ".xlsx", ".pptx",
+}
+
+
+def _fold(text: str) -> str:
+    """Minúsculas e sem acento (o atalho de voz do brain.py já chega assim)."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).split())
+
+
+def _app_paths_lookup(name: str) -> str | None:
+    """Registro "App Paths": é onde o `start` do Windows acha chrome, firefox etc."""
+    import winreg
+    exe = name if name.lower().endswith(".exe") else name + ".exe"
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            value = winreg.QueryValue(root, rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe}")
+        except OSError:
+            continue
+        path = os.path.expandvars(value).strip().strip('"')
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+_START_APPS: dict[str, Any] = {"t": 0.0, "apps": []}
+
+
+def _start_menu_apps() -> list[tuple[str, str]]:
+    """(nome, AppID) de tudo no menu Iniciar, inclusive apps da Store. Cache de 5 min."""
+    if _START_APPS["apps"] and time.monotonic() - _START_APPS["t"] < 300:
+        return _START_APPS["apps"]
+    # Comando constante: nada do que o usuário/LLM escreveu entra aqui.
+    script = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+              "ConvertTo-Json -Compress @(Get-StartApps | Select-Object Name,AppID)")
     try:
-        if is_windows:
-            if target.startswith("ms-settings:") or target.startswith("http"):
-                os.startfile(target)
-            elif shutil.which(target):
-                subprocess.Popen([target], shell=False)
-            else:
-                # Fallback: deixa o shell encontrar (apps na PATH ou no menu Iniciar)
-                subprocess.Popen(["cmd", "/c", "start", "", target], shell=False)
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, timeout=15, creationflags=0x08000000,  # CREATE_NO_WINDOW
+        ).stdout
+        apps = [(a["Name"], a["AppID"]) for a in json.loads(out.decode("utf-8-sig"))]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return []
+    _START_APPS.update(t=time.monotonic(), apps=apps)
+    return apps
+
+
+def _match_start_menu(name: str) -> str | None:
+    wanted = _fold(name)
+    apps = [(_fold(n), app_id) for n, app_id in _start_menu_apps()]
+    for n, app_id in apps:
+        if n == wanted:
+            return app_id
+    if len(wanted) < 3:
+        return None
+    words = wanted.split()
+    partial = [
+        (not n.startswith(wanted), len(n), app_id) for n, app_id in apps
+        if all(re.search(rf"\b{re.escape(w)}", n) for w in words)
+        and not re.search(r"\b(uninstall|desinstalar|remover)\b", n)
+    ]
+    return min(partial)[2] if partial else None
+
+
+def _resolve_windows_app(name: str) -> str | None:
+    """Traduz o pedido para um alvo que existe de verdade, ou None.
+
+    Nenhum texto livre chega ao Windows: o retorno é sempre um arquivo
+    existente, um AppID do menu Iniciar ou uma URI ms-settings validada."""
+    if re.fullmatch(r"ms-settings:[a-zA-Z0-9-]*", name):
+        return name
+    if re.match(r"[a-zA-Z]:[\\/]", name):
+        if ":" in name[2:]:
+            return None  # fluxo alternativo do NTFS (arquivo.txt:outro.exe)
+        p = Path(name)
+        if p.is_dir() or (p.is_file() and p.suffix.lower() in _OPENABLE_SUFFIXES):
+            return str(p)
+        return None
+    if re.search(r'[\\/:*?"<>|\x00-\x1f]', name):
+        return None  # inválido em nome de programa; barra também UNC e outras URIs
+    found = shutil.which(name) or _app_paths_lookup(name)
+    if found:
+        return os.path.abspath(found)
+    app_id = _match_start_menu(name)
+    return f"shell:AppsFolder\\{app_id}" if app_id else None
+
+
+def open_app(name: str) -> dict[str, Any]:
+    """Abre um aplicativo pelo nome (alias, PATH ou menu Iniciar) ou caminho."""
+    name = str(name).strip()
+    if not name or len(name) > 260:
+        return {"ok": False, "error": "nome de aplicativo inválido."}
+    aliases = {_fold(k): v for k, v in WINDOWS_APP_ALIASES.items()}
+    target = aliases.get(_fold(name), name)
+    try:
+        if platform.system() == "Windows":
+            if target.lower().startswith(("http://", "https://")):
+                return open_url(target)
+            resolved = _resolve_windows_app(target)
+            if resolved is None:
+                return {"ok": False, "error": f"aplicativo '{name}' não encontrado.", "target": target}
+            # ShellExecute, sem passar por cmd.exe: não há metacaractere a interpretar.
+            os.startfile(resolved)
         else:
             subprocess.Popen([target])
         return {"ok": True, "opened": target}
@@ -581,7 +706,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     _fn("get_system_status", "Status do sistema: CPU, RAM, disco, uptime."),
     _fn("list_processes", "Processos mais ativos por CPU.",
         {"top_n": {"type": "integer", "default": 10}}),
-    _fn("execute_shell", "Executa um comando shell. Comandos destrutivos ficam marcados.",
+    _fn("execute_shell", "Executa um comando shell. O sistema pede a confirmação do usuário na tela antes de rodar.",
         {"command": {"type": "string"}, "timeout": {"type": "integer", "default": 30}}, ["command"]),
     _fn("read_file", "Lê o conteúdo (texto) de um arquivo.",
         {"path": {"type": "string"}}, ["path"]),
@@ -769,10 +894,19 @@ def _normalize_args(fn, args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# Estas poderiam "apertar" o botão de confirmar no lugar do usuário.
+_KEYBOARD_TOOLS = {"type_text", "press_key", "hotkey"}
+
+
 def call_tool(name: str, args: dict[str, Any]) -> str:
     fn = TOOL_REGISTRY.get(name)
     if fn is None:
         return json.dumps({"error": f"ferramenta desconhecida: {name}"}, ensure_ascii=False)
+    if name in _KEYBOARD_TOOLS and CONFIRMATIONS.pending():
+        return json.dumps(
+            {"error": "teclado simulado bloqueado: há uma confirmação pendente na tela."},
+            ensure_ascii=False,
+        )
     norm_args = _normalize_args(fn, args or {})
     try:
         result = fn(**norm_args)

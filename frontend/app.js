@@ -395,6 +395,80 @@ function truncate(s, n) {
   return s.length > n ? s.substring(0, n) + '…' : s;
 }
 
+// ───── confirmação de comando shell ─────
+// O servidor segura o comando até a decisão daqui; um pedido por vez na tela.
+const confirmOverlay = $('confirm-overlay');
+const confirmApprove = $('confirm-approve');
+const confirmQueue = [];
+let confirmShown = null;
+let confirmTimer = null;
+
+// Mostra caracteres invisíveis/bidi, que poderiam disfarçar o comando real.
+function revealHidden(s) {
+  return s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) =>
+    (c === '\n' ? '⏎\n' : `⟨U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`));
+}
+
+function enqueueConfirm(ev) {
+  if (confirmShown?.id === ev.id || confirmQueue.some((c) => c.id === ev.id)) return;
+  confirmQueue.push({ ...ev, deadline: Date.now() + ev.expires_in * 1000 });
+  if (!confirmShown) showNextConfirm();
+}
+
+function showNextConfirm() {
+  clearInterval(confirmTimer);
+  confirmShown = confirmQueue.shift() || null;
+  confirmOverlay.classList.toggle('hidden', !confirmShown);
+  if (!confirmShown) return;
+  const { command, dangerous, deadline } = confirmShown;
+  $('confirm-command').textContent = revealHidden(command);
+  $('confirm-command').scrollTop = 0;
+  $('confirm-warning').hidden = !dangerous;
+  // Evita aprovar sem querer com um clique que já estava a caminho.
+  confirmApprove.disabled = true;
+  setTimeout(() => { confirmApprove.disabled = false; }, 600);
+  const update = () => {
+    $('confirm-timer').textContent = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  };
+  update();
+  confirmTimer = setInterval(update, 500);
+  setState('thinking', 'aguardando autorização');
+  pushSysLog('SYS: Autorização necessária', 'tool');
+  if (window.voice) window.voice.speak('Senhor, preciso da sua autorização na tela.');
+}
+
+function closeConfirm(id) {
+  const i = confirmQueue.findIndex((c) => c.id === id);
+  if (i >= 0) confirmQueue.splice(i, 1);
+  if (confirmShown?.id === id) showNextConfirm();
+}
+
+async function answerConfirm(approve) {
+  if (!confirmShown) return;
+  const { id, command } = confirmShown;
+  closeConfirm(id);
+  try {
+    const res = await fetch('/api/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, command, approve }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      appendError(data.error || `HTTP ${res.status}`);
+    }
+  } catch (e) {
+    appendError(`falha de rede: ${e}`);
+  }
+}
+
+// Só clique real de mouse/toque autoriza: teclado (detail 0) não, porque o
+// JARVIS tem ferramentas que simulam teclas.
+confirmApprove.addEventListener('click', (e) => {
+  if (e.isTrusted && e.detail > 0) answerConfirm(true);
+});
+$('confirm-deny').addEventListener('click', () => answerConfirm(false));
+
 // ───── handler de eventos SSE ─────
 let lastToolDiv = null;
 
@@ -406,6 +480,12 @@ function handleEvent(ev) {
       break;
     case 'tool_result':
       appendToolResult(lastToolDiv, ev.result);
+      break;
+    case 'confirm_request':
+      enqueueConfirm(ev);
+      break;
+    case 'confirm_closed':
+      closeConfirm(ev.id);
       break;
     case 'assistant_start':
       setState('thinking', 'gerando resposta');
@@ -659,6 +739,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
+    if (confirmShown) {
+      e.preventDefault();
+      answerConfirm(false);
+      return;
+    }
     if (window.voice && window.voice.speaking) {
       e.preventDefault();
       window.voice.cancel();

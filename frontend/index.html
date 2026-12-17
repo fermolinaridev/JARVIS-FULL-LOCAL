@@ -233,6 +233,20 @@
   </div>
 </div>
 
+<!-- ── CONFIRMAÇÃO DE COMANDO ── -->
+<div id="confirm-overlay" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="confirm-box">
+    <div class="chat-title" id="confirm-title">AUTORIZAR COMANDO</div>
+    <p id="confirm-warning">Potencialmente destrutivo</p>
+    <pre id="confirm-command"></pre>
+    <p class="confirm-hint">Expira em <span id="confirm-timer"></span> s · autorize com o mouse · Esc recusa</p>
+    <div class="confirm-actions">
+      <button id="confirm-deny">Recusar</button>
+      <button id="confirm-approve">Executar</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── ATIVAÇÃO ── -->
 <div id="activation-overlay">
   <div class="activation-content">

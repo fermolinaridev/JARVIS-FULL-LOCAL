@@ -203,8 +203,85 @@ def process_turn(text: str) -> None:
 
 # --- Handler HTTP --------------------------------------------------------
 
+MAX_BODY_BYTES = 64 * 1024  # maior corpo legítimo: uma mensagem de texto
+
+# Pedidos de confirmação do execute_shell vão pro HUD pelo mesmo SSE.
+tools.CONFIRMATIONS.notify = BUS.publish
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "JARVIS/1.0"
+    timeout = 30  # cliente parado no meio da requisição não prende a thread
+
+    def end_headers(self) -> None:
+        # O HUD não pode ser embutido em outra página (clickjacking no botão de
+        # confirmar) nem ter suas respostas carregadas por outra origem.
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
+
+    def _origin_allowed(self) -> bool:
+        """Só o próprio HUD. Host estranho = DNS rebinding; Origin estranha =
+        outra página aberta no navegador (CSRF)."""
+        port = self.server.server_address[1]
+        allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if port == 80:
+            allowed |= {"127.0.0.1", "localhost"}
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1 or hosts[0].strip().lower() not in allowed:
+            return False
+        origins = self.headers.get_all("Origin") or []
+        if any(o.strip().lower() != f"http://{hosts[0].strip().lower()}" for o in origins):
+            return False
+        # GET de outra página via <img>/<script> não manda Origin, mas manda isto.
+        site = self.headers.get("Sec-Fetch-Site", "same-origin").lower()
+        if self.path.startswith("/api/") and site not in ("same-origin", "none"):
+            return False
+        return True
+
+    def _reject(self, code: int, error: str) -> None:
+        """Recusa sem processar o corpo. Descarta o que já veio (até 1 MB): fechar
+        com dados por ler faz o Windows derrubar a conexão antes da resposta."""
+        raw = (self.headers.get("Content-Length") or "").strip()
+        if raw.isascii() and raw.isdigit() and len(raw) <= 12:
+            left = min(int(raw), 1024 * 1024)
+            try:
+                while left > 0 and (chunk := self.rfile.read(min(left, 65536))):
+                    left -= len(chunk)
+            except OSError:
+                pass
+        self._send_json(code, {"ok": False, "error": error})
+
+    def _read_json(self) -> dict[str, Any] | None:
+        """Lê o corpo. Em erro, já responde e devolve None."""
+        raw_length = (self.headers.get("Content-Length") or "0").strip()
+        if self.headers.get("Transfer-Encoding") or not (raw_length.isascii() and raw_length.isdigit()):
+            self._reject(400, "Content-Length inválido")
+            return None
+        if len(raw_length) > 12 or int(raw_length) > MAX_BODY_BYTES:
+            self._reject(413, "corpo grande demais")
+            return None
+        length = int(raw_length)
+        if not length:
+            return {}
+        if self.headers.get_content_type() != "application/json":
+            self._reject(415, "use Content-Type: application/json")
+            return None
+        try:
+            body = self.rfile.read(length)
+            # errors=replace: cliente que manda latin-1/cp1252 (curl bash no Windows)
+            payload = json.loads(body.decode("utf-8", errors="replace"))
+        except OSError:
+            self.close_connection = True
+            return None
+        except (ValueError, RecursionError):
+            payload = None
+        if not isinstance(payload, dict):
+            self._send_json(400, {"ok": False, "error": "JSON inválido"})
+            return None
+        return payload
 
     # Silencia logs ruidosos do http.server
     def log_message(self, format: str, *args: Any) -> None:
@@ -269,6 +346,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             # Hello inicial pra garantir abertura imediata
             self.wfile.write(b": connected\n\n")
+            # HUD recarregado no meio de uma confirmação: mostra de novo
+            for p in tools.CONFIRMATIONS.pending():
+                line = "data: " + json.dumps(p.event(), ensure_ascii=False) + "\n\n"
+                self.wfile.write(line.encode("utf-8"))
             self.wfile.flush()
             while True:
                 try:
@@ -287,6 +368,9 @@ class Handler(BaseHTTPRequestHandler):
             BUS.unsubscribe(q)
 
     def do_GET(self) -> None:
+        if not self._origin_allowed():
+            self._reject(403, "origem não permitida")
+            return
         url = urlparse(self.path)
         if url.path == "/api/events":
             self._serve_sse()
@@ -309,18 +393,24 @@ class Handler(BaseHTTPRequestHandler):
         self._serve_static(rel)
 
     def do_POST(self) -> None:
+        if not self._origin_allowed():
+            self._reject(403, "origem não permitida")
+            return
         url = urlparse(self.path)
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        body = self.rfile.read(length) if length else b""
-        try:
-            text = body.decode("utf-8") if body else ""
-        except UnicodeDecodeError:
-            # cliente mandou em latin-1/cp1252 (curl bash no Windows, etc.)
-            text = body.decode("utf-8", errors="replace")
-        try:
-            payload = json.loads(text) if text else {}
-        except json.JSONDecodeError:
-            payload = {}
+        payload = self._read_json()
+        if payload is None:
+            return
+        if not all(isinstance(payload.get(k, ""), str) for k in ("text", "language", "id", "command")):
+            self._send_json(400, {"ok": False, "error": "campo com tipo inválido"})
+            return
+
+        if url.path == "/api/confirm":
+            ok = tools.CONFIRMATIONS.resolve(
+                payload.get("id", ""), payload.get("command", ""), payload.get("approve") is True
+            )
+            self._send_json(200 if ok else 409, {"ok": ok} if ok else {
+                "ok": False, "error": "confirmação inexistente, já usada ou vencida"})
+            return
 
         if url.path == "/api/send_message":
             text = (payload.get("text") or "").strip()

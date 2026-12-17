@@ -420,7 +420,8 @@ function showNextConfirm() {
   confirmShown = confirmQueue.shift() || null;
   confirmOverlay.classList.toggle('hidden', !confirmShown);
   if (!confirmShown) return;
-  const { command, dangerous, deadline } = confirmShown;
+  const { command, dangerous, deadline, kind } = confirmShown;
+  $('confirm-title').textContent = kind === 'keyboard' ? 'AUTORIZAR TECLADO' : 'AUTORIZAR COMANDO';
   $('confirm-command').textContent = revealHidden(command);
   $('confirm-command').scrollTop = 0;
   $('confirm-warning').hidden = !dangerous;

@@ -235,6 +235,70 @@ class ShellConfirmationTest(unittest.TestCase):
         self.shell.assert_not_called()
 
 
+class KeyboardConfirmationTest(unittest.TestCase):
+    """Teclado simulado não pode servir de desvio para um terminal."""
+
+    def setUp(self) -> None:
+        self.gui = mock.Mock()
+        self.store = mock.Mock()
+        self.store.pending.return_value = []
+        self.store.ask.return_value = "denied"
+        self.restore = mock.Mock(return_value=True)
+        for p in (mock.patch.dict(sys.modules, {"pyautogui": self.gui}),
+                  mock.patch.object(tools, "CONFIRMATIONS", self.store),
+                  mock.patch.object(tools, "_foreground_window", return_value=(42, "Windows PowerShell")),
+                  mock.patch.object(tools, "_restore_foreground", self.restore)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def assert_nothing_typed(self):
+        self.gui.write.assert_not_called()
+        self.gui.hotkey.assert_not_called()
+        self.gui.press.assert_not_called()
+
+    RISKY = (("type_text", {"text": "calc\n"}), ("press_key", {"key": "enter"}), ("press_key", {"key": "Return"}),
+             ("press_key", {"key": "a"}), ("press_key", {"key": "f5"}), ("press_key", {"key": "win"}),
+             ("hotkey", {"keys": ["win", "r"]}), ("hotkey", {"keys": "win+r"}),
+             ("hotkey", {"keys": ["ctrl", "v"]}), ("hotkey", {"keys": ["shift", "insert"]}),
+             ("hotkey", {"keys": ["enter"]}), ("hotkey", {"keys": ["tab", "enter"]}))
+
+    def test_risky_keys_need_confirmation(self):
+        for outcome in ("denied", "expired"):
+            self.store.ask.return_value = outcome
+            for name, args in self.RISKY:
+                with self.subTest(name=name, args=args, outcome=outcome):
+                    self.store.ask.reset_mock()
+                    self.assertIn("NÃO executado", tools.call_tool(name, args))
+                    self.store.ask.assert_called_once()
+        self.assert_nothing_typed()
+
+    def test_invalid_keys_rejected(self):
+        for name, args in (("press_key", {"key": "\n"}), ("press_key", {"key": ["enter"]}),
+                           ("hotkey", {"keys": []}), ("type_text", {"text": ["a"]}), ("type_text", {"text": ""})):
+            with self.subTest(args=args):
+                self.assertIn("error", json.loads(tools.call_tool(name, args)))
+        self.assert_nothing_typed()
+
+    def test_approved_shows_window_and_types_in_it(self):
+        self.store.ask.return_value = "approved"
+        self.assertTrue(tools.type_text("olá")["ok"])
+        self.assertEqual(self.store.ask.call_args.args[0], "Janela: Windows PowerShell\nDigitar: olá")
+        self.restore.assert_called_once_with(42)
+        self.gui.write.assert_called_once()
+
+    def test_not_typed_if_focus_is_lost(self):
+        self.store.ask.return_value = "approved"
+        self.restore.return_value = False
+        for name, args in self.RISKY:
+            self.assertIn("perdeu o foco", tools.call_tool(name, args))
+        self.assert_nothing_typed()
+
+    def test_harmless_keys_stay_free(self):
+        self.assertTrue(tools.press_key("Space")["ok"])
+        self.assertTrue(json.loads(tools.call_tool("hotkey", {"keys": ["ctrl", "c"]}))["ok"])
+        self.store.ask.assert_not_called()
+
+
 START_MENU = [("Visual Studio Code", "VSCode.ID"), ("Uninstall Foo Player", "bad"),
               ("Foo Player", "Foo.ID"), ("Câmera", "Cam.ID")]
 

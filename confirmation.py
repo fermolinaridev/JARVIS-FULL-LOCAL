@@ -22,6 +22,7 @@ class Pending:
     command: str
     timeout: int
     dangerous: bool
+    kind: str  # "shell" ou "keyboard"
     expires_at: float  # time.monotonic()
     decided: threading.Event = field(default_factory=threading.Event)
     approved: bool = False
@@ -33,6 +34,7 @@ class Pending:
             "command": self.command,
             "timeout": self.timeout,
             "dangerous": self.dangerous,
+            "kind": self.kind,
             "expires_in": round(max(0.0, self.expires_at - time.monotonic()), 1),
         }
 
@@ -44,9 +46,9 @@ class ConfirmationStore:
         self._pending: dict[str, Pending] = {}
         self._lock = threading.Lock()
 
-    def ask(self, command: str, timeout: int, dangerous: bool = False) -> str:
+    def ask(self, command: str, timeout: int, dangerous: bool = False, kind: str = "shell") -> str:
         """Bloqueia até a decisão. Devolve 'approved', 'denied' ou 'expired'."""
-        p = Pending(secrets.token_urlsafe(24), command, timeout, dangerous,
+        p = Pending(secrets.token_urlsafe(24), command, timeout, dangerous, kind,
                     time.monotonic() + self.ttl)
         with self._lock:
             self._pending[p.id] = p

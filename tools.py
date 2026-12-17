@@ -458,12 +458,94 @@ def get_active_window() -> dict[str, Any]:
         return {"error": str(e)}
 
 
+# Teclado simulado consegue abrir um terminal (Win+R, menu Iniciar) e digitar um
+# comando nele, o que contornaria a confirmação do execute_shell. Por isso tudo
+# pede confirmação, menos estas teclas, que não escrevem, colam nem acionam nada.
+_FREE_KEYS = {
+    "esc", "escape", "space", "tab", "up", "down", "left", "right",
+    "home", "end", "pageup", "pagedown", "pgup", "pgdn", "f11",
+    "playpause", "nexttrack", "prevtrack", "volumeup", "volumedown", "volumemute",
+}
+_FREE_HOTKEYS = {
+    ("alt", "tab"), ("ctrl", "tab"), ("ctrl", "c"), ("ctrl", "a"), ("win", "d"),
+}
+
+
+def _user32():
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32")
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    u.GetWindowThreadProcessId.restype = wintypes.DWORD
+    u.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    return u
+
+
+def _foreground_window() -> tuple[int, str] | None:
+    """(handle, título) da janela em foco. None fora do Windows."""
+    if platform.system() != "Windows":
+        return None
+    import ctypes
+    u = _user32()
+    hwnd = u.GetForegroundWindow()
+    if not hwnd:
+        return None
+    buf = ctypes.create_unicode_buffer(200)
+    u.GetWindowTextW(hwnd, buf, 200)
+    return hwnd, buf.value
+
+
+def _restore_foreground(hwnd: int) -> bool:
+    """Devolve o foco a `hwnd` (o clique no HUD o tirou) e confere que voltou."""
+    import ctypes
+    u = _user32()
+    current = u.GetForegroundWindow()
+    if current != hwnd:
+        # O Windows só deixa trocar o foco quem divide a fila de entrada com a
+        # janela que o tem agora.
+        me = ctypes.WinDLL("kernel32").GetCurrentThreadId()
+        other = u.GetWindowThreadProcessId(current, None) if current else 0
+        attached = bool(other) and bool(u.AttachThreadInput(me, other, True))
+        try:
+            u.SetForegroundWindow(hwnd)
+        finally:
+            if attached:
+                u.AttachThreadInput(me, other, False)
+        time.sleep(0.2)
+    return u.GetForegroundWindow() == hwnd
+
+
+def _confirm_keyboard(what: str) -> str | None:
+    """Pede confirmação pra digitar na janela em foco. Devolve o erro, ou None se pode."""
+    window = _foreground_window()
+    if window is None:
+        return "NÃO executado: não foi possível identificar a janela em foco."
+    hwnd, title = window
+    title = " ".join(title.split()) or "(sem título)"
+    outcome = CONFIRMATIONS.ask(f"Janela: {title}\n{what}", 0, kind="keyboard")
+    if outcome == "denied":
+        return "NÃO executado: o usuário recusou."
+    if outcome != "approved":
+        return "NÃO executado: o prazo de confirmação na tela venceu."
+    if not _restore_foreground(hwnd):
+        return "NÃO executado: a janela de destino perdeu o foco."
+    return None
+
+
 def type_text(text: str, interval: float = 0.02) -> dict[str, Any]:
-    """Digita texto na janela ativa."""
+    """Digita texto na janela ativa, depois da confirmação do usuário."""
+    if not isinstance(text, str) or not text or len(text) > MAX_COMMAND_CHARS:
+        return {"ok": False, "error": f"texto inválido (de 1 a {MAX_COMMAND_CHARS} caracteres)."}
     try:
         import pyautogui
     except ImportError:
         return {"error": "pyautogui indisponível."}
+    error = _confirm_keyboard(f"Digitar: {text}")
+    if error:
+        return {"ok": False, "error": error}
     try:
         pyautogui.write(text, interval=interval)
         return {"ok": True, "chars": len(text)}
@@ -473,26 +555,33 @@ def type_text(text: str, interval: float = 0.02) -> dict[str, Any]:
 
 def press_key(key: str) -> dict[str, Any]:
     """Pressiona uma tecla (ex: 'enter', 'esc', 'win', 'space')."""
-    try:
-        import pyautogui
-    except ImportError:
-        return {"error": "pyautogui indisponível."}
-    try:
-        pyautogui.press(key)
-        return {"ok": True, "key": key}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+    return _press_keys([key])
 
 
 def hotkey(*keys: str) -> dict[str, Any]:
     """Pressiona combinação de teclas (ex: hotkey('ctrl','c'))."""
+    return _press_keys(list(keys))
+
+
+def _press_keys(keys: list[str]) -> dict[str, Any]:
+    if not keys or len(keys) > 5 or not all(isinstance(k, str) for k in keys):
+        return {"ok": False, "error": "teclas inválidas."}
+    # A partir daqui só vale o nome normalizado: é ele que se confere e se aperta.
+    keys = [k.strip().lower() for k in keys]
+    if not all(keys):
+        return {"ok": False, "error": "teclas inválidas."}
     try:
         import pyautogui
     except ImportError:
         return {"error": "pyautogui indisponível."}
+    free = keys[0] in _FREE_KEYS if len(keys) == 1 else tuple(keys) in _FREE_HOTKEYS
+    if not free:
+        error = _confirm_keyboard(f"Teclas: {' + '.join(keys)}")
+        if error:
+            return {"ok": False, "error": error}
     try:
         pyautogui.hotkey(*keys)
-        return {"ok": True, "keys": list(keys)}
+        return {"ok": True, "keys": keys}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -743,7 +832,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         {"title": {"type": "string"}}, ["title"]),
     _fn("get_active_window", "Retorna o título da janela em foco."),
 
-    _fn("type_text", "Digita texto na janela ativa.",
+    _fn("type_text", "Digita texto na janela ativa. O sistema pede a confirmação do usuário na tela.",
         {"text": {"type": "string"}, "interval": {"type": "number", "default": 0.02}}, ["text"]),
     _fn("press_key", "Pressiona uma tecla (enter, esc, space, win, f5, ...).",
         {"key": {"type": "string"}}, ["key"]),
@@ -781,6 +870,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
 def _hotkey_dispatch(keys=None, **rest):
     if keys is None:
         keys = list(rest.values())
+    if isinstance(keys, str):
+        keys = keys.split("+")  # "ctrl+c"
     return hotkey(*keys)
 
 

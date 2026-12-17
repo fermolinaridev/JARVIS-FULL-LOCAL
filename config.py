@@ -70,7 +70,7 @@ CAPACIDADES
 - Tempo: get_current_time
 - Memória de longo prazo: remember, recall, list_facts
 - Aplicativos e janelas: open_app, list_windows, focus_window, close_window, get_active_window
-- Entrada simulada: type_text, press_key, hotkey
+- Entrada simulada: type_text, press_key, hotkey (o sistema pede confirmação na tela quando necessário)
 - Capturas: clipboard_get, clipboard_set, screenshot
 - Notas e agenda: add_note, list_notes, search_notes, delete_note, add_event, list_events, delete_event
 - Web: open_url, youtube (busca/abre vídeos), spotify (busca/abre músicas)

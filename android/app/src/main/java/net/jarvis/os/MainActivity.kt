@@ -200,6 +200,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun watchTelemetry(on: Boolean) = controller.watchTelemetry(on)
         @JavascriptInterface fun cancelClock(id: String) = controller.cancelClock(id)
         @JavascriptInterface fun localNotes(): String = controller.localNotes().toString()
+        @JavascriptInterface fun voiceLibrary(): String = controller.voiceLibrary().toString()
         @JavascriptInterface fun deleteNote(index: Int) = controller.deleteNote(index)
 
         /** Modo ambiente: brilho baixo (noite: mínimo). Fora dele, volta ao brilho do sistema. */

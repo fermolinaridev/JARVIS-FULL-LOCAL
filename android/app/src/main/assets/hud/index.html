@@ -315,6 +315,10 @@
       ? (S.info.device + ' · Core ' + (S.info.core || '') + ' · ' + (S.info.model || 'LLM ?') +
          (S.info.tts_ok ? ' · voz OK' : ' · voz indisponível'))
       : 'Não pareado';
+    try {
+      var v = JSON.parse(B.voiceLibrary());
+      $('menu-info').textContent += ' · voz offline ' + v.have + '/' + v.total;
+    } catch (e) {}
   }
   function show(id, on) { $(id).className = 'overlay' + (on ? ' show' : ''); }
 

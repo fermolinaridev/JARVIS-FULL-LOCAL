@@ -32,7 +32,9 @@ import java.util.concurrent.Executors
 class JarvisController(context: Context, private val emit: (String, JSONObject) -> Unit) {
     private val store = CredentialStore(context)
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "jarvis-io").apply { isDaemon = true } }
-    private val speaker = Speaker(context.cacheDir) { speaking -> emit("speaking", JSONObject().put("on", speaking)) }
+    private val speaker = Speaker(context.cacheDir, java.io.File(context.filesDir, "voice")) { speaking ->
+        emit("speaking", JSONObject().put("on", speaking))
+    }
 
     @Volatile private var pairing: Pairing? = null
     @Volatile private var client: LinkClient? = null
@@ -44,7 +46,10 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     private val notes = LocalNotes(context)
     private val clock = LocalClock(
         context,
-        onRing = { emit("ring", it) },
+        onRing = {
+            emit("ring", it)
+            if (voiceEnabled && it.optString("kind") == "timer") speaker.speak(VoiceLibrary.TIME_UP)
+        },
         onChange = { emit("clock", JSONObject().put("items", it)) },
     )
 
@@ -112,6 +117,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             }
             val llm = st.optJSONObject("llm")
             val tts = st.optJSONObject("tts")
+            if (tts != null && tts.isNull("error")) speaker.prefetchLibrary() // voz offline no aparelho
             emit(
                 "state",
                 JSONObject()
@@ -151,7 +157,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         LocalCommands.parse(t, coreOnline())?.let { runLocal(it); return }
         val c = client
         if (c == null || !coreOnline() && c.state == LinkState.AUTH_REQUIRED) {
-            localReply("Sem conexão com o Core, senhor. Offline eu cuido de timers, alarmes, notas e da hora.")
+            localReply(VoiceLibrary.CORE_OFFLINE)
             return
         }
         speaker.stop()
@@ -169,7 +175,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 // O Core caiu sem que o app soubesse: o que dá para fazer localmente, faz.
                 val local = LocalCommands.parse(t, coreOnline = false)
                 if (local != null) runLocal(local)
-                else localReply("Não consegui falar com o Core, senhor. Offline eu cuido de timers, alarmes, notas e da hora.")
+                else localReply(VoiceLibrary.CORE_FAILED)
             }
         }
     }
@@ -178,7 +184,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     private fun localReply(text: String) {
         emit("local", JSONObject().put("text", text))
-        if (voiceEnabled && coreOnline()) speaker.speak(text) // voz do Core quando ele está disponível
+        if (voiceEnabled) speaker.speak(text) // online: voz do Core; offline: só frases da biblioteca local
     }
 
     private fun runLocal(cmd: LocalCommand) {
@@ -199,7 +205,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             LocalCommand.StopRinging -> { clock.stopRinging(); emit("ring_stop", JSONObject()) }
             LocalCommand.ListTimers -> {
                 val items = clock.list()
-                if (items.isEmpty()) localReply("Nenhum timer ou alarme ativo, senhor.")
+                if (items.isEmpty()) localReply(VoiceLibrary.NO_TIMERS)
                 else localReply(items.joinToString("\n") {
                     if (it.kind == "alarm") "Alarme às ${hhmm.format(Date(it.at))}"
                     else "Timer${if (it.label.isNotEmpty()) " (${it.label})" else ""}: faltam ${describe(((it.at - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0))}"
@@ -207,11 +213,11 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             }
             is LocalCommand.AddNote -> {
                 notes.add(cmd.text)
-                localReply("Anotado no aparelho, senhor. Sincronizo com o PC quando ele voltar.")
+                localReply(VoiceLibrary.NOTE_SAVED)
             }
             LocalCommand.ListNotes -> {
                 val arr = notes.all()
-                if (arr.length() == 0) localReply("Nenhuma nota no aparelho, senhor.")
+                if (arr.length() == 0) localReply(VoiceLibrary.NO_NOTES)
                 else localReply((0 until arr.length()).joinToString("\n") { "• " + arr.getJSONObject(it).optString("text") })
             }
             LocalCommand.TellTime -> {
@@ -259,6 +265,10 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     }
 
     fun localNotes(): JSONArray = notes.all()
+
+    fun voiceLibrary(): JSONObject = speaker.libraryStatus().let { (have, total) ->
+        JSONObject().put("have", have).put("total", total)
+    }
 
     fun deleteNote(index: Int) = notes.delete(index)
 
@@ -367,6 +377,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 store.save(p)
                 emit("paired", JSONObject().put("device", deviceName))
                 connect(p)
+                if (voiceEnabled) speaker.speak(VoiceLibrary.AT_YOUR_SERVICE)
             } catch (e: Exception) {
                 emit("pair_error", JSONObject().put("message", e.message ?: "falha no pareamento"))
             }
@@ -383,6 +394,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         io.execute {
             runCatching { c?.unpair() }
             store.clear()
+            speaker.clearLibrary() // a voz vem do Core pareado
             emit("needs_pairing", JSONObject())
         }
     }

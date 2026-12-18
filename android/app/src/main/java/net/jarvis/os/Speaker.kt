@@ -13,7 +13,11 @@ import java.util.concurrent.TimeUnit
  * ordem. A síntese roda no PC; aqui só se baixa e toca o WAV. Fila limitada e
  * cancelável: uma resposta nova ou "parar" descarta o que estava pendente.
  */
-class Speaker(private val cacheDir: File, private val onSpeaking: (Boolean) -> Unit) {
+class Speaker(
+    private val cacheDir: File,
+    private val voiceDir: File, // biblioteca offline (VoiceLibrary)
+    private val onSpeaking: (Boolean) -> Unit,
+) {
     @Volatile var client: LinkClient? = null
     @Volatile private var generation = 0
     private val queue = LinkedBlockingQueue<Pair<Int, String>>(32)
@@ -53,7 +57,7 @@ class Speaker(private val cacheDir: File, private val onSpeaking: (Boolean) -> U
             }
             val (gen, sentence) = item
             if (gen != generation) continue
-            val wav = runCatching { client?.speech(sentence) }.getOrNull() ?: continue
+            val wav = audioFor(sentence) ?: continue
             if (gen != generation) continue
             if (!speaking) {
                 speaking = true
@@ -61,6 +65,52 @@ class Speaker(private val cacheDir: File, private val onSpeaking: (Boolean) -> U
             }
             play(wav)
         }
+    }
+
+    /** Cache da biblioteca primeiro; senão, o Core (e guarda se for frase da biblioteca). */
+    private fun audioFor(sentence: String): ByteArray? {
+        val cached = VoiceLibrary.fileFor(voiceDir, sentence)
+        if (cached.isFile) return runCatching { cached.readBytes() }.getOrNull()
+        val wav = runCatching { client?.speech(sentence) }.getOrNull() ?: return null
+        if (sentence in VoiceLibrary.CHUNKS) store(cached, wav)
+        return wav
+    }
+
+    private fun store(f: File, wav: ByteArray) {
+        runCatching {
+            voiceDir.mkdirs()
+            val tmp = File(voiceDir, f.name + ".tmp")
+            tmp.writeBytes(wav)
+            tmp.renameTo(f)
+        }
+    }
+
+    @Volatile private var prefetching = false
+
+    /** Baixa do Core as frases da biblioteca que faltam (uma vez, em segundo plano). */
+    fun prefetchLibrary() {
+        if (prefetching) return
+        val missing = VoiceLibrary.CHUNKS.filter { !VoiceLibrary.fileFor(voiceDir, it).isFile }
+        if (missing.isEmpty()) return
+        prefetching = true
+        Thread({
+            try {
+                for (chunk in missing) {
+                    val wav = runCatching { client?.speech(chunk) }.getOrNull() ?: break // Core caiu: tenta outro dia
+                    store(VoiceLibrary.fileFor(voiceDir, chunk), wav)
+                }
+            } finally {
+                prefetching = false
+            }
+        }, "jarvis-voice-prefetch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+    }
+
+    fun libraryStatus(): Pair<Int, Int> =
+        VoiceLibrary.CHUNKS.count { VoiceLibrary.fileFor(voiceDir, it).isFile } to VoiceLibrary.CHUNKS.size
+
+    /** Apaga a biblioteca (por exemplo, ao parear com outro Core ou trocar a voz). */
+    fun clearLibrary() {
+        voiceDir.listFiles()?.forEach { it.delete() }
     }
 
     private fun play(wav: ByteArray) {

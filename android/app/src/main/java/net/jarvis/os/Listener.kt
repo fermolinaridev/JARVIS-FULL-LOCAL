@@ -6,19 +6,23 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import org.json.JSONObject
 
 /**
- * Push-to-talk com o reconhecedor de voz do sistema (no A20: Google). Pede o modo
- * offline; se o pacote PT-BR offline não estiver instalado, o serviço pode usar a
- * rede — mesma limitação do Web Speech do HUD desktop. O app não grava áudio:
- * só recebe o texto. Deve ser usado na thread principal.
+ * Push-to-talk com o reconhecedor de voz do sistema (no A20: Google). Tenta primeiro o
+ * modo offline; sem o pacote PT-BR no aparelho o serviço desiste na hora, então o app
+ * repete uma vez pelo reconhecimento online (o áudio vai para o Google, como no HUD
+ * desktop). O app não grava áudio: só recebe o texto. Usar na thread principal.
  */
 class Listener(private val context: Context, private val emit: (JSONObject) -> Unit) {
     private var recognizer: SpeechRecognizer? = null
     var onFinal: ((String) -> Unit)? = null
     @Volatile var active = false
         private set
+
+    /** O pacote offline faltou nesta execução: as próximas falas já começam online. */
+    private var offlineMissing = false
 
     fun available() = SpeechRecognizer.isRecognitionAvailable(context)
 
@@ -28,46 +32,63 @@ class Listener(private val context: Context, private val emit: (JSONObject) -> U
             return
         }
         stop()
+        listen(offline = !offlineMissing)
+    }
+
+    private fun listen(offline: Boolean) {
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { active = true; emit(JSONObject().put("state", "listening")) }
-            override fun onBeginningOfSpeech() {}
+            private var heard = false
+            private val stale get() = recognizer !== r // callback atrasado de uma sessão já encerrada
+
+            override fun onReadyForSpeech(params: Bundle?) {
+                if (stale) return
+                active = true
+                emit(JSONObject().put("state", "listening"))
+            }
+            override fun onBeginningOfSpeech() { heard = true }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { emit(JSONObject().put("state", "processing")) }
+            override fun onEndOfSpeech() { if (!stale) emit(JSONObject().put("state", "processing")) }
             override fun onEvent(eventType: Int, params: Bundle?) {}
 
             override fun onPartialResults(partial: Bundle?) {
+                if (stale) return
                 first(partial)?.let { emit(JSONObject().put("state", "partial").put("text", it)) }
             }
 
             override fun onResults(results: Bundle?) {
+                if (stale) return
                 active = false
                 val text = first(results)
-                emit(JSONObject().put("state", "idle"))
                 release()
-                if (!text.isNullOrBlank()) onFinal?.invoke(text)
+                if (text.isNullOrEmpty()) emit(JSONObject().put("state", "error").put("message", "não entendi, senhor"))
+                else {
+                    emit(JSONObject().put("state", "idle"))
+                    onFinal?.invoke(text)
+                }
             }
 
             override fun onError(error: Int) {
+                if (stale) return
+                Log.i(TAG, "reconhecimento: erro $error (offline=$offline, ouviu=$heard)")
                 active = false
-                val msg = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "não entendi, senhor"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "sem permissão de microfone"
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "reconhecimento precisa de internet (pacote offline PT-BR não instalado?)"
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "reconhecedor ocupado"
-                    else -> "erro no reconhecimento ($error)"
-                }
-                emit(JSONObject().put("state", "error").put("message", msg))
                 release()
+                if (retryOnline(error, offline, heard)) {
+                    offlineMissing = true
+                    emit(JSONObject().put("state", "starting"))
+                    listen(offline = false)
+                    return
+                }
+                emit(JSONObject().put("state", "error").put("message", message(error)))
             }
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         r.startListening(intent)
@@ -93,4 +114,29 @@ class Listener(private val context: Context, private val emit: (JSONObject) -> U
 
     private fun first(b: Bundle?): String? =
         b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
+
+    companion object {
+        private const val TAG = "JarvisMic"
+        private const val LANGUAGE_NOT_SUPPORTED = 12 // constantes só na API 31+
+        private const val LANGUAGE_UNAVAILABLE = 13
+
+        /** Falha do modo offline antes de ouvir qualquer fala: vale repetir online. */
+        fun retryOnline(error: Int, offline: Boolean, heard: Boolean): Boolean =
+            offline && !heard && error !in setOf(
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT, // ninguém falou
+                SpeechRecognizer.ERROR_NO_MATCH,
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
+            )
+
+        fun message(error: Int): String = when (error) {
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "não entendi, senhor"
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "sem permissão de microfone"
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                "o reconhecimento de voz precisa de internet neste aparelho"
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "reconhecedor ocupado, tente de novo"
+            SpeechRecognizer.ERROR_AUDIO -> "não consegui usar o microfone"
+            LANGUAGE_NOT_SUPPORTED, LANGUAGE_UNAVAILABLE -> "português indisponível no reconhecedor do aparelho"
+            else -> "erro no reconhecimento ($error)"
+        }
+    }
 }

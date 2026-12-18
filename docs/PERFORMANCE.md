@@ -157,6 +157,9 @@ pesa no Game Mode. **Nenhuma troca feita**: candidatos para o próximo passo sã
 "lembra que…" e mídia no `brain.py`, que resolvem as falhas do 4b sem LLM, ou (b) o 8b só no modo desenvolvedor.
 Decisão do usuário.
 
+**Atualização (2026-12-18):** opção (a) feita no `brain.py` para "lembra que…", próxima faixa e área de transferência
+(`tests/test_shortcuts.py`). A tabela acima mede só o modelo e não foi refeita.
+
 Notebook equivalente para comparar mais modelos na GPU do Kaggle: `research/kaggle/jarvis_ai_lab.ipynb`
 (**não executado**: precisa da conta do usuário, Internet e GPU ativados no notebook).
 

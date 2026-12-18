@@ -40,11 +40,16 @@ class LocalCommandsTest {
 
     @Test fun notesAndTimeOnlyWhenCoreIsOffline() {
         assertNull(on("anota: comprar pão"))
-        assertNull(on("que horas são?"))
         assertEquals(LocalCommand.AddNote("comprar pão às 8"), off("Anota: comprar pão às 8"))
         assertEquals(LocalCommand.AddNote("Ligar para o João"), off("lembrete Ligar para o João"))
         assertEquals(LocalCommand.ListNotes, off("minhas notas"))
         assertEquals(LocalCommand.TellTime, off("Que horas são?"))
+    }
+
+    @Test fun timeIsLocalEvenWithCoreOnline() {
+        for (s in listOf("Que horas são?", "Jarvis, que horas são agora", "me diga que horas são"))
+            assertEquals(LocalCommand.TellTime, LocalCommands.parse(s, coreOnline = true))
+        assertNull(LocalCommands.parse("que horas é a reunião", coreOnline = true))
     }
 
     @Test fun normalQuestionsGoToTheLlm() {

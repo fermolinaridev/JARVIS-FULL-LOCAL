@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from link.modes import ModeManager  # noqa: E402
 from link.weather import CityNotFound, WeatherService, describe, parse_request, use_shared  # noqa: E402
 from link_client import new_request_id  # noqa: E402
-from test_link import FakeCore, LinkTestBase  # noqa: E402
+from test_link import FakeBrain, FakeCore, LinkTestBase  # noqa: E402
 
 
 class ModeCore(FakeCore):
@@ -266,6 +266,13 @@ class FeatureRoutesTest(LinkTestBase):
         st, data = c.request("POST", "/api/v1/assistant/message", {"request_id": new_request_id(), "text": "oi"})
         self.assertEqual(st, 409)
         self.assertEqual(data["error"]["code"], "mode_blocks_llm")
+        # o que não usa LLM (clima, volume, mídia) continua funcionando no modo jogo
+        FakeBrain.is_shortcut = lambda _self, text: text == "clima"
+        self.addCleanup(lambda: delattr(FakeBrain, "is_shortcut"))
+        st, _ = c.request("POST", "/api/v1/assistant/message", {"request_id": new_request_id(), "text": "clima"})
+        self.assertEqual(st, 202)
+        st, _ = c.request("POST", "/api/v1/assistant/message", {"request_id": new_request_id(), "text": "oi"})
+        self.assertEqual(st, 409)
         st, data = c.request("POST", "/api/v1/assistant/speech", {"text": "oi"})
         self.assertEqual(st, 409)
         st, state = c.request("GET", "/api/v1/state")

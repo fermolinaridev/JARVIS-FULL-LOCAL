@@ -147,6 +147,10 @@ class AssistantManager:
         with da.lock:
             return da.current
 
+    def is_shortcut(self, device_id: str, text: str) -> bool:
+        check = getattr(self._get(device_id).brain, "is_shortcut", None)
+        return bool(check and check(text))
+
     def submit(self, dev: Device, request_id: str, text: str) -> tuple[Record, bool]:
         da = self._get(dev.id)
         with da.lock:
@@ -550,7 +554,8 @@ def r_events(h: LinkHandler, svc: "LinkService", dev: Device, body: Any, q: dict
 def r_message(h: LinkHandler, svc: "LinkService", dev: Device, body: dict[str, Any], q: Any) -> None:
     rid = _require_request_id(body)
     text = _str_field(body, "text", MAX_MESSAGE_CHARS)
-    if not svc.modes.llm_allowed():
+    # No modo jogo o LLM fica fora da GPU, mas clima, volume e mídia não precisam dele.
+    if not svc.modes.llm_allowed() and not svc.assistant.is_shortcut(dev.id, text):
         raise ApiError(409, "mode_blocks_llm", "modo jogo: o LLM está descarregado para não pesar no jogo")
     rec, new = svc.assistant.submit(dev, rid, text)
     h._json(202 if new else 200, {"ok": True, "duplicate": not new, **rec.public()})

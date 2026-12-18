@@ -25,7 +25,7 @@ sealed class LocalCommand {
 
 /**
  * Reconhecimento determinístico em PT-BR. Timers e alarmes são sempre locais;
- * notas e hora só quando o Core está fora (com ele online, o pedido vai para o
+ * a hora também; notas só quando o Core está fora (com ele online, o pedido vai para o
  * LLM, que tem as ferramentas de notas do PC).
  */
 object LocalCommands {
@@ -162,12 +162,14 @@ object LocalCommands {
             return LocalCommand.SetAlarm(h, m)
         }
 
+        if (Regex("^((me )?(diga|diz|fala|fale) )?(que horas (sao|tem)|que hora e|hora|horas)( agora)?( por favor)?$").matches(t))
+            return LocalCommand.TellTime
+
         if (!coreOnline) {
             // casa no texto original para guardar a nota com acentos e maiúsculas
             NOTE.find(raw.trim())?.let { return LocalCommand.AddNote(it.groupValues[3].trim().take(500)) }
             if (Regex("^(minhas notas|ler notas|listar notas|mostrar notas|quais (sao )?(as )?(minhas )?notas)$").matches(t))
                 return LocalCommand.ListNotes
-            if (Regex("^(que horas sao|que hora e|hora|horas)$").matches(t)) return LocalCommand.TellTime
         }
         return null
     }

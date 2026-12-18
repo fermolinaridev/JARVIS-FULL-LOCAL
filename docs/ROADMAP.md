@@ -47,8 +47,10 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [x] Tela sempre acesa com o app aberto; modo imersivo
 - [x] Testes unitários JVM do lado Android (23: pin, failover, recuperação de ação, parsers) — instrumentados ainda não
 - [ ] Leitor de QR no app (hoje: código digitado ou link via adb/app de câmera)
-- [x] Entrada por voz push-to-talk (reconhecedor do sistema, PT-BR, prefere offline) e indicador de microfone — reconhecimento real ainda não testado
-- [ ] Palavra de ativação "JARVIS" (exige escuta contínua: avaliar consumo, privacidade e motor offline)
+- [x] **Requisito: voz pelo microfone do celular.** Push-to-talk com o reconhecedor do sistema e indicador de microfone. Fala real
+  transcrita no A20 (2026-12-18). Sem o pacote PT-BR offline (caso do A20, erro 13) o app repete online: precisa de internet e o áudio vai para o Google
+- [ ] Reconhecimento de voz local, sem Google e sem internet (mesmo motor da palavra de ativação)
+- [ ] Palavra de ativação "JARVIS" (candidato: Vosk no aparelho, ~46 MB para baixar, aguardando autorização; medir CPU, RAM e bateria no A20)
 - [x] Modo ambiente anti burn-in (preto puro, deslocamento, brilho baixo) e modo noturno (22h–7h)
 - [x] Funções offline: timers, alarmes (som de alarme do aparelho), notas e hora; fallback local quando o Core cai
 - [x] Biblioteca de voz offline: frases fixas sintetizadas pelo Core e guardadas no aparelho

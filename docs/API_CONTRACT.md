@@ -164,7 +164,7 @@ Detalhes: `DEV_CENTER.md`.
 
 Modos: `normal`, `standby` (descarrega LLM e voz agora), `developer` (LLM residente por `JARVIS_DEV_KEEP_ALIVE`,
 padrão 2h, carregado em segundo plano), `gaming` (descarrega LLM e voz; `assistant/message` e `assistant/speech`
-respondem `409 mode_blocks_llm` / `mode_blocks_speech`), `research` (sem efeito automático). Só o modelo do JARVIS
+respondem `409 mode_blocks_llm`, exceto frases resolvidas sem LLM como clima, volume e mídia, / `mode_blocks_speech`), `research` (sem efeito automático). Só o modelo do JARVIS
 é descarregado: outros modelos do Ollama ficam. O modo é salvo (o `gaming` não sobrevive a um reinício).
 
 ### Ações (escopo `actions`)

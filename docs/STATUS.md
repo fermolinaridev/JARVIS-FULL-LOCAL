@@ -40,7 +40,7 @@ venv\Scripts\python.exe -m unittest discover -s tests
 cd android; .\gradlew.bat testDebugUnitTest
 ```
 
-Python: 145 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
+Python: 149 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
 Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado está no doc de cada fase.
 
 ## Precisa de você
@@ -53,7 +53,8 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 4. **Wake-on-LAN:** BIOS (Power On by PCI-E, ErP desligado) e driver Realtek; hoje o Windows não tem nenhum
    dispositivo armado para acordar (`WAKE_ON_LAN.md`).
 5. **Wi-Fi do A20:** regra de firewall só para rede privada.
-6. **Microfone e músicas:** conceder as permissões no app; testar a voz falando de verdade.
+6. **Músicas:** conceder a permissão no app. O microfone já funciona (2026-12-18), com internet.
+   **Palavra de ativação:** autorizar o download do Vosk (modelo PT 32,5 MB + bibliotecas 14 MB).
 7. **Quiosque completo:** `adb shell dpm set-device-owner …` só se quiser (aparelho sem contas; `KIOSK.md`).
 8. **Modelo:** o `qwen3:8b` acertou mais ferramentas (96% x 85%) e é mais lento; decidir se usa no modo dev.
 
@@ -62,6 +63,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Diálogos nativos do HUD conferidos no A20 (2026-12-18): PIN oculto e avisos visíveis sobre o menu. Não há PIN de
   quiosque gravado no aparelho.
 - FPS conferido com uma janela animada, não com um jogo; impacto em FPS com protocolo pronto, não executado.
+- Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
 - APK de debug.
@@ -74,5 +76,5 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 
 ## Próximo passo
 
-Itens 1–7 acima (cada um destrava uma parte já pronta), depois: QR no app, palavra de ativação "JARVIS",
-atalhos determinísticos para as falhas de tool calling do 4b (`PERFORMANCE.md`), APK assinado de release.
+Itens 1–7 acima (cada um destrava uma parte já pronta), depois: palavra de ativação "JARVIS" e voz offline,
+QR no app, armazenamento em SQLite, APK assinado de release.

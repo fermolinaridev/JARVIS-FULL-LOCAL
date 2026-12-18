@@ -15,6 +15,8 @@ sealed class LocalCommand {
     object TellTime : LocalCommand()
     /** Modo operacional do Core (normal, standby, developer, gaming, research). */
     data class SetMode(val mode: String) : LocalCommand()
+    /** Player local do aparelho: op = play (query opcional), pause, resume, next, prev, stop. */
+    data class Music(val op: String, val query: String = "") : LocalCommand()
 }
 
 /**
@@ -59,6 +61,28 @@ object LocalCommands {
         "pesquisa|research|laboratorio" to "research",
     )
 
+    private const val PLAY = "(tocar?|toca|toque|reproduzir?|reproduza|botar?|bota|bote|colocar?|coloca|coloque|por|poe|ponha)"
+    private const val HERE = "(no celular|do celular|aqui no celular|aqui|local|do aparelho|no aparelho)"
+
+    /** Player local. Pedidos com "spotify", "youtube" ou "no PC" não são do player do aparelho. */
+    fun parseMusic(t: String): LocalCommand.Music? {
+        if (Regex("\\b(spotify|youtube|deezer|pc|computador)\\b").containsMatchIn(t)) return null
+        if (Regex("^$PLAY( uma| umas| as| a| o| um| 1)? (musicas?|som|playlist)( $HERE)?$").matches(t))
+            return LocalCommand.Music("play")
+        Regex("^$PLAY (as )?musicas? (de|do|da|dos|das) (.+?)( $HERE)?$").find(t)?.let {
+            return LocalCommand.Music("play", it.groupValues[4].trim())
+        }
+        Regex("^$PLAY (.+?) $HERE$").find(t)?.let { return LocalCommand.Music("play", it.groupValues[2].trim()) }
+        return when {
+            Regex("^(pausar?|pausa|pause)( a)? musica$").matches(t) -> LocalCommand.Music("pause")
+            Regex("^(continuar?|continua|continue|retomar?|retoma|voltar? a tocar)( a)?( musica)?$").matches(t) -> LocalCommand.Music("resume")
+            Regex("^(proxima|pula|pular|passa|passar)( a)? (musica|faixa)$|^proxima$").matches(t) -> LocalCommand.Music("next")
+            Regex("^(musica|faixa) anterior$|^(voltar?|volta) (a )?(musica|faixa)$").matches(t) -> LocalCommand.Music("prev")
+            Regex("^(parar?|para|desligar?|desliga)( a)? musica$").matches(t) -> LocalCommand.Music("stop")
+            else -> null
+        }
+    }
+
     private val UNIT = "(segundos?|seg|s|minutos?|min|m|horas?|h)"
     private val DURATION = Regex("(\\d{1,4})\\s*$UNIT\\b")
 
@@ -87,6 +111,8 @@ object LocalCommands {
     fun parse(raw: String, coreOnline: Boolean): LocalCommand? {
         val t = words2digits(normalize(raw)).replace(Regex("^jarvis[,!.:]?\\s+"), "").trim()
         if (t.isEmpty() || t.length > 200) return null
+
+        parseMusic(t)?.let { return it }
 
         // modos operacionais: sempre determinísticos (nunca passam pelo LLM)
         MODE.find(t)?.let { m ->

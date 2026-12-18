@@ -114,6 +114,15 @@ Ação `screen.capture` (catálogo): captura a tela do PC em `Imagens/JARVIS`; o
 Eventos `game.started` `{game_name, executable_name, process_id, fps_provider, fps_error}` e
 `game.ended` `{game_name, executable_name, duration_s, reason}`. Detalhes: `GAME_MODE.md`.
 
+### Media Center (fase 8)
+
+| Rota | Escopo | Corpo / resposta |
+|---|---|---|
+| `GET /api/v1/media` | `telemetry` | `{provider:"windows-gsmtc", now_ms, session:{app, title, artist, album, status, position_s, duration_s, updated_ms, can, cover:null}, sessions}` |
+| `POST /api/v1/media/control` | `actions` | `{"cmd": "toggle"\|"play"\|"pause"\|"next"\|"prev"}` |
+
+Detalhes: `MEDIA.md`.
+
 ### Development Center (fase 7)
 
 | Rota | Escopo | Corpo / resposta |

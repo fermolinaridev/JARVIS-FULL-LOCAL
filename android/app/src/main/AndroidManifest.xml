@@ -7,11 +7,17 @@
     <!-- Microfone só enquanto o botão de falar está ativo (push-to-talk); nada é gravado. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Player local: ler as músicas do próprio aparelho (só leitura; pedido no primeiro uso). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
     <!-- Android 11+: visibilidade do serviço de reconhecimento de voz do sistema -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Botão "abrir Spotify" do Media Center: só abre o app oficial, se instalado -->
+        <package android:name="com.spotify.music" />
     </queries>
 
     <application

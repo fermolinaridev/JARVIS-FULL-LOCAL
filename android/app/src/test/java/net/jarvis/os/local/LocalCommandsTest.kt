@@ -63,4 +63,18 @@ class LocalCommandsTest {
         assertNull(on("modo avião"))
         assertNull(on("qual o modo de preparo do bolo"))
     }
+
+    @Test fun music() {
+        assertEquals(LocalCommand.Music("play"), on("tocar música"))
+        assertEquals(LocalCommand.Music("play"), off("JARVIS, toca uma música no celular"))
+        assertEquals(LocalCommand.Music("play", "legiao urbana"), on("tocar músicas da Legião Urbana"))
+        assertEquals(LocalCommand.Music("play", "pink floyd"), on("toca pink floyd no celular"))
+        assertEquals(LocalCommand.Music("pause"), on("pausar música"))
+        assertEquals(LocalCommand.Music("next"), on("próxima música"))
+        assertEquals(LocalCommand.Music("prev"), on("música anterior"))
+        assertEquals(LocalCommand.Music("stop"), on("parar a música"))
+        assertNull(on("tocar AC/DC no spotify"))       // Spotify: nunca por voz (termos de uso)
+        assertNull(on("toca Thunderstruck no youtube"))
+        assertNull(on("toca pink floyd"))               // sem "no celular": pode ser pedido ao PC
+    }
 }

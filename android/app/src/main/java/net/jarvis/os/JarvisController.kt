@@ -17,6 +17,7 @@ import net.jarvis.os.local.LocalClock
 import net.jarvis.os.local.LocalCommand
 import net.jarvis.os.local.LocalCommands
 import net.jarvis.os.local.LocalNotes
+import net.jarvis.os.local.LocalPlayer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -44,6 +45,10 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     @Volatile var voiceEnabled = true
 
     private val notes = LocalNotes(context)
+    val player = LocalPlayer(context) { emit("player", it) }
+    /** Preenchidos pela Activity: permissão de ler as músicas do aparelho. */
+    var hasAudioPermission: () -> Boolean = { true }
+    var requestAudioPermission: (() -> Unit) -> Unit = { it() }
     private val clock = LocalClock(
         context,
         onRing = {
@@ -69,6 +74,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     }
 
     fun shutdown() {
+        player.stop()
         events?.stop()
         speaker.stop()
         clock.shutdown()
@@ -161,7 +167,11 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     fun send(text: String) {
         val t = text.trim().take(2000)
         if (t.isEmpty()) return
-        LocalCommands.parse(t, coreOnline())?.let { runLocal(it); return }
+        LocalCommands.parse(t, coreOnline())?.let { cmd ->
+            // controle de música sem nada tocando no aparelho: não é do player local
+            val idleControl = cmd is LocalCommand.Music && cmd.op != "play" && !player.active
+            if (!idleControl) { runLocal(cmd); return }
+        }
         val c = client
         if (c == null || !coreOnline() && c.state == LinkState.AUTH_REQUIRED) {
             localReply(VoiceLibrary.CORE_OFFLINE)
@@ -231,6 +241,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 else localReply((0 until arr.length()).joinToString("\n") { "• " + arr.getJSONObject(it).optString("text") })
             }
             is LocalCommand.SetMode -> setMode(cmd.mode)
+            is LocalCommand.Music -> music(cmd.op, cmd.query, speak = true)
             LocalCommand.TellTime -> {
                 val now = Date()
                 localReply("São ${SimpleDateFormat("HH'h'mm", Locale("pt", "BR")).format(now)}, senhor.")
@@ -276,6 +287,49 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 try { Thread.sleep(w.intervalMs) } catch (_: InterruptedException) { break }
             }
         }, "jarvis-telemetry").apply { isDaemon = true; start() }
+    }
+
+    // -- player local (Media Center)
+
+    fun music(op: String, query: String = "", speak: Boolean = false) {
+        if (op == "play" && !hasAudioPermission()) {
+            requestAudioPermission { music(op, query, speak) }
+            return
+        }
+        io.execute {
+            when (op) {
+                "play" -> {
+                    val n = player.playQuery(query, shuffle = query.isEmpty())
+                    if (speak) localReply(
+                        if (n == 0) (if (query.isEmpty()) "Não encontrei músicas no aparelho, senhor." else "Não encontrei $query no aparelho, senhor.")
+                        else if (query.isEmpty()) "Tocando suas músicas, senhor." else "Tocando $query, senhor.",
+                    )
+                }
+                "pause" -> player.pause()
+                "resume" -> player.resume()
+                "toggle" -> player.toggle()
+                "next" -> player.next()
+                "prev" -> player.previous()
+                "stop" -> player.stop()
+            }
+        }
+    }
+
+    fun playTrack(id: Long) {
+        if (!hasAudioPermission()) { requestAudioPermission { playTrack(id) }; return }
+        io.execute { player.playId(id) }
+    }
+
+    fun playerLibrary(query: String): JSONObject =
+        if (hasAudioPermission()) player.libraryJson(query.take(80)) else JSONObject().put("permission", false)
+
+    /** Controles da sessão de mídia do PC (GSMTC). */
+    fun pcMedia(cmd: String) {
+        val c = client ?: return
+        if (cmd !in setOf("toggle", "play", "pause", "next", "prev")) return
+        io.execute {
+            runCatching { c.request("POST", "/api/v1/media/control", JSONObject().put("cmd", cmd)) }
+        }
     }
 
     // -- Command Center: modos, clima, agenda, sincronização
@@ -370,6 +424,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             "monitor" to Watch("/api/v1/telemetry/system?detail=1&processes=1", "telemetry", 2000),
             "game" to Watch("/api/v1/telemetry/game", "game_telemetry", 1000),
             "dev" to Watch("/api/v1/dev", "dev", 5000),
+            "media" to Watch("/api/v1/media", "media", 2000),
         )
 
         fun describe(seconds: Int): String {

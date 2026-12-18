@@ -177,3 +177,27 @@ ROUTES.update({
     ("GET", "/api/v1/dev"): (r_dev, "telemetry", True),
     ("POST", "/api/v1/dev/hook"): (r_dev_hook, None, False),
 })
+
+
+# --- Media Center (fase 8) -----------------------------------------------------------------
+
+def r_media(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    h._json(200, svc.media.state())
+
+
+def r_media_control(h: "LinkHandler", svc: "LinkService", dev: "Device", body: dict[str, Any], q: Any) -> None:
+    from .server import ApiError
+    cmd = body.get("cmd")
+    if not isinstance(cmd, str):
+        raise ApiError(400, "bad_field", "'cmd' precisa ser texto")
+    try:
+        out = svc.media.control(cmd)
+    except ValueError as e:
+        raise ApiError(400, "bad_params", str(e)) from None
+    h._json(200, {"ok": bool(out.get("ok")), "error": out.get("error")})
+
+
+ROUTES.update({
+    ("GET", "/api/v1/media"): (r_media, "telemetry", True),
+    ("POST", "/api/v1/media/control"): (r_media_control, "actions", True),
+})

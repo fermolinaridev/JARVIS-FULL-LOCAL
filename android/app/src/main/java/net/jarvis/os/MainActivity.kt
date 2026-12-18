@@ -83,6 +83,8 @@ class MainActivity : Activity() {
         web.webChromeClient = WebChromeClient() // diálogos confirm() do HUD
 
         controller = JarvisController(applicationContext) { type, data -> deliver(type, data) }
+        controller.hasAudioPermission = { audioGranted() }
+        controller.requestAudioPermission = { after -> runOnUiThread { pendingAudio = after; requestPermissions(arrayOf(audioPermission()), REQ_AUDIO) } }
         listener = Listener(this) { deliver("mic", it) }
         listener.onFinal = { text -> deliver("mic", JSONObject().put("state", "final").put("text", text)) }
         web.addJavascriptInterface(Bridge(), "JarvisBridge")
@@ -135,9 +137,21 @@ class MainActivity : Activity() {
         listener.start()
     }
 
+    private var pendingAudio: (() -> Unit)? = null
+    private fun audioPermission() =
+        if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+    private fun audioGranted() = Build.VERSION.SDK_INT < 23 || checkSelfPermission(audioPermission()) == PackageManager.PERMISSION_GRANTED
+
     @Deprecated("API de permissões da Activity")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_AUDIO) {
+            val after = pendingAudio
+            pendingAudio = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) after?.invoke()
+            else deliver("error", JSONObject().put("message", "sem permissão para ler as músicas do aparelho"))
+            return
+        }
         if (requestCode != REQ_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startMic()
         else deliver("mic", JSONObject().put("state", "error").put("message", "sem permissão de microfone"))
@@ -243,6 +257,18 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun refreshHome() = controller.refreshHome()
         @JavascriptInterface fun watch(kind: String) = controller.watch(kind)
+        @JavascriptInterface fun music(op: String) {
+            if (op in setOf("play", "pause", "resume", "toggle", "next", "prev", "stop")) controller.music(op)
+        }
+        @JavascriptInterface fun playTrack(id: String) { id.toLongOrNull()?.let { controller.playTrack(it) } }
+        @JavascriptInterface fun playerLibrary(query: String): String = controller.playerLibrary(query).toString()
+        @JavascriptInterface fun playerState(): String = controller.player.state().toString()
+        @JavascriptInterface fun pcMedia(cmd: String) = controller.pcMedia(cmd)
+        @JavascriptInterface fun hasSpotify(): Boolean = packageManager.getLaunchIntentForPackage("com.spotify.music") != null
+        /** Só abre o app oficial do Spotify no aparelho; nenhum controle por voz dele. */
+        @JavascriptInterface fun openSpotify() = runOnUiThread {
+            packageManager.getLaunchIntentForPackage("com.spotify.music")?.let { runCatching { startActivity(it) } }
+        }
         @JavascriptInterface fun gameControl(op: String, arg: String) = controller.gameControl(op, arg)
         @JavascriptInterface fun gameStatus() = controller.gameStatus()
 
@@ -271,5 +297,6 @@ class MainActivity : Activity() {
         val PREF_KEY = Regex("[a-z_]{1,32}")
         const val ASSET_ROOT = "file:///android_asset/hud/"
         const val REQ_MIC = 7
+        const val REQ_AUDIO = 8
     }
 }

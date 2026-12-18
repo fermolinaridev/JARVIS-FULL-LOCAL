@@ -88,12 +88,17 @@ class MainActivity : Activity() {
         applyOrientation()
         web.webChromeClient = JarvisDialogs() // diálogos do HUD com título do JARVIS (PIN oculto)
 
-        controller = JarvisController(applicationContext) { type, data -> deliver(type, data) }
+        controller = JarvisController(applicationContext) { type, data ->
+            deliver(type, data)
+            if (type == "speaking") runOnUiThread { speaking = data.optBoolean("on"); syncWake() }
+        }
         controller.hasAudioPermission = { audioGranted() }
         controller.broadcastsProvider = { localBroadcasts() }
         controller.requestAudioPermission = { after -> runOnUiThread { pendingAudio = after; requestPermissions(arrayOf(audioPermission()), REQ_AUDIO) } }
-        listener = Listener(this) { deliver("mic", it) }
+        voice = VoiceClient(applicationContext)
+        listener = Listener(this) { onMic(it) }
         listener.onFinal = { text -> deliver("mic", JSONObject().put("state", "final").put("text", text)) }
+        listener.offlineFallback = { voice.available.also { if (it) dictateLocal() } }
         web.addJavascriptInterface(Bridge(), "JarvisBridge")
         web.loadUrl(ASSET_ROOT + "index.html")
         controller.start()
@@ -129,10 +134,16 @@ class MainActivity : Activity() {
         // Sem Device Owner, a fixação de tela pede confirmação do Android: só ao ligar pelo menu.
         if (kiosk.wanted && kiosk.isDeviceOwner && !kiosk.locked && System.currentTimeMillis() >= adminUntil) kiosk.enter()
         controller.nudge()
+        resumed = true
+        syncWake()
     }
 
     override fun onPause() {
+        resumed = false
         listener.stop() // microfone nunca fica aberto com o app fora da tela
+        micBusy = false
+        voice.stop()
+        syncWake()
         super.onPause()
     }
 
@@ -144,7 +155,72 @@ class MainActivity : Activity() {
             return
         }
         controller.stopSpeaking() // não ouvir a própria voz
-        listener.start()
+        micBusy = true
+        voice.stop { // solta o microfone da palavra de ativação antes
+            if (!micBusy) return@stop
+            if (localVoice() || !listener.available()) dictateLocal() else listener.start()
+        }
+        deliver("wake", JSONObject().put("state", "off"))
+    }
+
+    // -- escuta local (Vosk, processo ":voice"): palavra de ativação e ditado sem internet
+
+    private lateinit var voice: VoiceClient
+    private var resumed = false
+    private var speaking = false
+    /** Uma fala está sendo reconhecida: a palavra de ativação espera. */
+    private var micBusy = false
+    private var retryWake = false
+
+    private fun micGranted() = Build.VERSION.SDK_INT < 23 ||
+        checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    private fun wakeOn() = uiPrefs.getString("wake", "0") == "1" && voice.available
+    private fun localVoice() = uiPrefs.getString("stt", "auto") == "local" && voice.available
+
+    private fun onMic(d: JSONObject) {
+        deliver("mic", d)
+        if (d.optString("state") in setOf("idle", "error")) { micBusy = false; syncWake() }
+    }
+
+    private fun dictateLocal() {
+        if (!voice.available) { onMic(JSONObject().put("state", "error").put("message", "reconhecimento de voz indisponível neste aparelho")); return }
+        voice.start(VoiceService.DICTATE) { what, text ->
+            when (what) {
+                VoiceService.LISTENING -> deliver("mic", JSONObject().put("state", "listening"))
+                VoiceService.PARTIAL -> deliver("mic", JSONObject().put("state", "partial").put("text", text))
+                VoiceService.ERROR -> onMic(JSONObject().put("state", "error").put("message", text))
+                VoiceService.HEARD ->
+                    if (text.isEmpty()) onMic(JSONObject().put("state", "error").put("message", "não entendi, senhor"))
+                    else { onMic(JSONObject().put("state", "idle")); deliver("mic", JSONObject().put("state", "final").put("text", text)) }
+            }
+        }
+    }
+
+    /** Liga ou desliga a palavra de ativação conforme o estado: só com o app visível, sem fala em curso. */
+    private fun syncWake() {
+        val should = wakeOn() && resumed && !micBusy && !speaking && micGranted() && !retryWake
+        val on = voice.activeKind == VoiceService.WAKE
+        if (should == on) return
+        if (!should) {
+            voice.stop()
+            deliver("wake", JSONObject().put("state", "off"))
+            return
+        }
+        if (voice.activeKind != null) return
+        voice.start(VoiceService.WAKE) { what, text ->
+            when (what) {
+                VoiceService.LISTENING -> deliver("wake", JSONObject().put("state", "on"))
+                VoiceService.HEARD -> {
+                    deliver("wake", JSONObject().put("state", "heard"))
+                    web.postDelayed({ startMic() }, 50)
+                }
+                VoiceService.ERROR -> {
+                    deliver("wake", JSONObject().put("state", "error").put("message", text))
+                    retryWake = true // microfone ocupado ou processo reiniciado: tenta de novo mais tarde
+                    web.postDelayed({ retryWake = false; syncWake() }, voice.backoffMs())
+                }
+            }
+        }
     }
 
     private var pendingAudio: (() -> Unit)? = null
@@ -162,6 +238,7 @@ class MainActivity : Activity() {
             else deliver("error", JSONObject().put("message", "sem permissão para ler as músicas do aparelho"))
             return
         }
+        if (requestCode == REQ_WAKE) { syncWake(); return }
         if (requestCode != REQ_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startMic()
         else deliver("mic", JSONObject().put("state", "error").put("message", "sem permissão de microfone"))
@@ -190,6 +267,7 @@ class MainActivity : Activity() {
         netCallback?.let { runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
         runCatching { unregisterReceiver(battery) }
         listener.stop()
+        voice.close()
         controller.shutdown()
         web.destroy()
         super.onDestroy()
@@ -357,8 +435,22 @@ class MainActivity : Activity() {
         @JavascriptInterface fun stopRinging() = controller.stopRinging()
         @JavascriptInterface fun micStart() = runOnUiThread { startMic() }
         @JavascriptInterface fun micFinish() = runOnUiThread { listener.finish() }
-        @JavascriptInterface fun micCancel() = runOnUiThread { listener.stop() }
-        @JavascriptInterface fun micAvailable(): Boolean = listener.available()
+        @JavascriptInterface fun micCancel() = runOnUiThread {
+            micBusy = false
+            listener.stop()
+            if (voice.activeKind == VoiceService.DICTATE) voice.stop { syncWake() } else syncWake()
+        }
+        @JavascriptInterface fun micAvailable(): Boolean = listener.available() || voice.available
+        @JavascriptInterface fun localVoiceAvailable(): Boolean = voice.available
+        @JavascriptInterface fun setWake(on: Boolean) = runOnUiThread {
+            uiPrefs.edit().putString("wake", if (on) "1" else "0").apply()
+            if (on && !micGranted()) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_WAKE)
+            syncWake()
+            if (!on && !micBusy) voice.close() // libera a memória do modelo
+        }
+        @JavascriptInterface fun setStt(mode: String) {
+            if (mode in setOf("auto", "local")) uiPrefs.edit().putString("stt", mode).apply()
+        }
         @JavascriptInterface fun watchTelemetry(on: Boolean) = controller.watchTelemetry(on)
         @JavascriptInterface fun cancelClock(id: String) = controller.cancelClock(id)
         @JavascriptInterface fun localNotes(): String = controller.localNotes().toString()
@@ -419,5 +511,6 @@ class MainActivity : Activity() {
         const val ASSET_ROOT = "file:///android_asset/hud/"
         const val REQ_MIC = 7
         const val REQ_AUDIO = 8
+        const val REQ_WAKE = 9
     }
 }

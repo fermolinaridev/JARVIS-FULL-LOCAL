@@ -17,3 +17,6 @@ screenshot_*.png
 
 # binários de terceiros baixados localmente (PresentMon, LibreHardwareMonitor)
 tools/
+
+# modelo de voz do Android (scripts/get_vosk_model.ps1 baixa e confere)
+android/app/src/main/assets/vosk-pt/

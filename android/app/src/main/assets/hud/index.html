@@ -108,7 +108,7 @@
   #mic-btn.on { color: var(--danger); border-color: rgba(240,88,74,0.6); background: rgba(240,88,74,0.12); }
   #reactor.listening .ring.r3 { border-color: var(--gold-glow); box-shadow: 0 0 30px rgba(255,210,122,0.55); }
   #reactor.listening .core { animation: fast 1.6s ease-in-out infinite; }
-  #mic-chip { margin-right: 6px; }
+  #mic-chip, #wake-chip { margin-right: 6px; }
 
   /* System Monitor */
   body.p-monitor { --gold: #5fb8ff; --gold-dim: #2f6f9f; --text-bright: #dff0ff; --text: #a8cdee; --text-dim: #5b84a8;
@@ -368,7 +368,7 @@
     <span style="display:flex;align-items:center;gap:10px">
       <button id="back-home" class="btn icon" data-icon="home" aria-label="Início" style="display:none;height:34px;width:40px"></button>
       <span class="brand" id="brand">J.A.R.V.I.S.</span></span>
-    <span><span id="mic-chip" class="chip bad" style="display:none">● MIC</span> <span id="link" class="chip">INICIANDO</span></span>
+    <span><span id="wake-chip" class="chip warn" style="display:none">● DIGA JARVIS</span><span id="mic-chip" class="chip bad" style="display:none">● MIC</span> <span id="link" class="chip">INICIANDO</span></span>
   </header>
   <!-- Command Center (página inicial) -->
   <section id="page-home" class="page">
@@ -637,6 +637,8 @@
     <h2>JARVIS OS</h2>
     <small id="menu-info"></small>
     <button id="voice-btn" class="btn menu-item">VOZ: LIGADA</button>
+    <button id="wake-btn" class="btn menu-item" style="display:none">ATENDER POR "JARVIS": NÃO</button>
+    <button id="stt-btn" class="btn menu-item" style="display:none">RECONHECER FALA: AUTOMÁTICO</button>
     <button id="pc-btn" class="btn menu-item">PAINEL DO PC</button>
     <button id="notes-btn" class="btn menu-item">NOTAS DO APARELHO</button>
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
@@ -717,7 +719,13 @@
     $('log').scrollTop = $('log').scrollHeight;
     return el;
   }
-  function note(text) { add('note', text); }
+  var lastNote = null;
+  function note(text) {   // o mesmo aviso em seguida não empilha
+    var l = lastNote;
+    if (l && l.isConnected && !l.nextSibling && l.textContent === text) return;
+    add('note', text);
+    var all = document.querySelectorAll('.note'); lastNote = all[all.length - 1] || null;
+  }
 
   // -- estado visual
   var LINK_LABEL = {
@@ -1027,7 +1035,7 @@
     if (!w) { try { w = JSON.parse(B.offlineCache()).weather; } catch (e) {} }
     $('n-weather').textContent = w && w.temperature_c != null ? Math.round(w.temperature_c) + '° ' + (w.description || '') + (online() ? '' : ' (última leitura)') : '';
     var b = S.battery;
-    $('n-batt').textContent = b && b.percent != null ? 'bateria ' + b.percent + '%' + (b.charging ? ' · carregando' : '') : '';
+    $('n-batt').textContent = (S.wake === 'on' ? '● diga Jarvis · ' : '') + (b && b.percent != null ? 'bateria ' + b.percent + '%' + (b.charging ? ' · carregando' : '') : '');
     $('n-pc').textContent = online() ? 'PC ligado · JARVIS completo' : 'PC fora do ar · JARVIS local: timers, alarmes, notas, música';
     $('n-wol').style.display = online() ? 'none' : '';
   }
@@ -1683,6 +1691,34 @@
     }
   };
 
+  // -- palavra de ativação "JARVIS" (escuta local no aparelho; liga e desliga no menu)
+  S.wake = 'off';
+  function pref(k) { try { return B.prefGet(k); } catch (e) { return ''; } }
+  function drawWake() {
+    var on = S.wake === 'on';   // microfone aberto esperando o nome: sempre indicado
+    $('wake-chip').style.display = on ? '' : 'none';
+    $('a-status').textContent = ambientStatus();
+    $('wake-btn').textContent = 'ATENDER POR "JARVIS": ' + (pref('wake') === '1' ? 'SIM' : 'NÃO');
+    $('stt-btn').textContent = 'RECONHECER FALA: ' + (pref('stt') === 'local' ? 'SÓ NO APARELHO' : 'AUTOMÁTICO (GOOGLE)');
+  }
+  function ambientStatus() {
+    return (S.wake === 'on' ? '● diga Jarvis' : '') + (online() ? '' : (S.wake === 'on' ? ' · ' : '') + (LINK_LABEL[S.link] || [''])[0]);
+  }
+  handlers.wake = function (d) {
+    if (d.state === 'heard') {
+      S.wake = 'off'; wake();
+      var open = document.querySelectorAll('.overlay.show');
+      for (var i = 0; i < open.length; i++) if (open[i].id !== 'pair' && open[i].id !== 'confirm') open[i].classList.remove('show');
+      if (NAV.page !== 'assistant') go('assistant', { auto: true });
+      $('input').value = ''; setMic('starting');
+    } else S.wake = d.state;
+    drawWake();
+  };
+  if (B.localVoiceAvailable && B.localVoiceAvailable()) { $('wake-btn').style.display = ''; $('stt-btn').style.display = ''; }
+  $('wake-btn').onclick = function () { B.setWake(pref('wake') !== '1'); setTimeout(drawWake, 200); };
+  $('stt-btn').onclick = function () { B.setStt(pref('stt') === 'local' ? 'auto' : 'local'); drawWake(); };
+  setTimeout(drawWake, 0);
+
   // -- modo ambiente (anti burn-in) e modo noturno
   var IDLE_MS = 120000, lastTouch = Date.now(), ambient = false;
   // Páginas de acompanhamento ao vivo (monitor, jogo) esperam mais antes do modo ambiente.
@@ -1713,7 +1749,7 @@
     if (ambient) {
       shift();
       document.body.classList.toggle('night', isNight());
-      $('a-status').textContent = online() ? '' : (LINK_LABEL[S.link] || [''])[0];
+      $('a-status').textContent = ambientStatus();
     }
   }, 60000);
   setInterval(function () {   // checagem rápida só para entrar no modo ambiente na hora certa

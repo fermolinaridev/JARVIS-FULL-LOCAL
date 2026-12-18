@@ -20,6 +20,8 @@ class Listener(private val context: Context, private val emit: (JSONObject) -> U
     var onFinal: ((String) -> Unit)? = null
     @Volatile var active = false
         private set
+    /** Sem rede: reconhecimento local (Vosk), se estiver no APK. true = assumiu. */
+    var offlineFallback: (() -> Boolean)? = null
 
     /** O pacote offline faltou nesta execução: as próximas falas já começam online. */
     private var offlineMissing = false
@@ -81,6 +83,7 @@ class Listener(private val context: Context, private val emit: (JSONObject) -> U
                     listen(offline = false)
                     return
                 }
+                if (!heard && error in NETWORK && offlineFallback?.invoke() == true) return
                 emit(JSONObject().put("state", "error").put("message", message(error)))
             }
         })
@@ -119,6 +122,8 @@ class Listener(private val context: Context, private val emit: (JSONObject) -> U
         private const val TAG = "JarvisMic"
         private const val LANGUAGE_NOT_SUPPORTED = 12 // constantes só na API 31+
         private const val LANGUAGE_UNAVAILABLE = 13
+
+        private val NETWORK = setOf(SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER)
 
         /** Falha do modo offline antes de ouvir qualquer fala: vale repetir online. */
         fun retryOnline(error: Int, offline: Boolean, heard: Boolean): Boolean =

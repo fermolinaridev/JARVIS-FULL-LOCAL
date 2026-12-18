@@ -8,7 +8,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 | 0 — Voz (antiga fase 1) | **Concluída** para o JARVIS OS: XTTS-v2 em CPU por padrão, preservado. Pendências de voz abaixo não bloqueiam |
 | 1 — Auditoria e referência | **Concluída**: `PROJECT_AUDIT.md`, `PHONEBOX_RESEARCH.md`, `ARCHITECTURE.md`, `API_CONTRACT.md` |
 | 2 — JARVIS Link | **Concluído pelo USB** (Core + app no A20); falta o Wi-Fi real |
-| 3 — Base Android | **MVP em uso no A20**; faltam QR, palavra de ativação, Room, APK de release |
+| 3 — Base Android | **MVP em uso no A20**; faltam QR, Room, APK de release |
 | 4 — Assistant e Command Center | **Concluída** (22c050c): modos com estado real, clima de qualquer cidade, agenda, sync de notas |
 | 5 — System Monitor | **Concluída** (07d5a05; coleta de processos 100× mais barata na fase 12). CPU temp só com LibreHardwareMonitor |
 | 6 — Game Mode | **Concluída** (eaec121, 287c0e4): FPS pelo PresentMon no A20; falta conferir com um jogo real; FrameView não integrado |
@@ -49,8 +49,9 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [ ] Leitor de QR no app (hoje: código digitado ou link via adb/app de câmera)
 - [x] **Requisito: voz pelo microfone do celular.** Push-to-talk com o reconhecedor do sistema e indicador de microfone. Fala real
   transcrita no A20 (2026-12-18). Sem o pacote PT-BR offline (caso do A20, erro 13) o app repete online: precisa de internet e o áudio vai para o Google
-- [ ] Reconhecimento de voz local, sem Google e sem internet (mesmo motor da palavra de ativação)
-- [ ] Palavra de ativação "JARVIS" (candidato: Vosk no aparelho, ~46 MB para baixar, aguardando autorização; medir CPU, RAM e bateria no A20)
+- [x] Reconhecimento de voz local (Vosk): reserva quando não há internet, ou fixo pelo menu (`WAKE_WORD.md`). Queda de rede real não testada
+- [x] Palavra de ativação "JARVIS" no aparelho (`WAKE_WORD.md`); falta validar com voz humana no dia a dia
+- [ ] Nome e pedido na mesma frase ("Jarvis, que horas são?")
 - [x] Modo ambiente anti burn-in (preto puro, deslocamento, brilho baixo) e modo noturno (22h–7h)
 - [x] Funções offline: timers, alarmes (som de alarme do aparelho), notas e hora; fallback local quando o Core cai
 - [x] Biblioteca de voz offline: frases fixas sintetizadas pelo Core e guardadas no aparelho

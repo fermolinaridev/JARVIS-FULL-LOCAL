@@ -76,5 +76,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Escuta local (Vosk) em processo próprio: se a biblioteca nativa cair, o HUD continua. -->
+        <service android:name=".VoiceService" android:exported="false" android:process=":voice" />
     </application>
 </manifest>

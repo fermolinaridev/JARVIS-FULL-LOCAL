@@ -37,6 +37,7 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
 
 ```powershell
 venv\Scripts\python.exe -m unittest discover -s tests
+powershell -ExecutionPolicy Bypass -File scripts\get_vosk_model.ps1   # uma vez, antes de compilar o APK
 cd android; .\gradlew.bat testDebugUnitTest
 ```
 
@@ -54,7 +55,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
    dispositivo armado para acordar (`WAKE_ON_LAN.md`).
 5. **Wi-Fi do A20:** regra de firewall só para rede privada.
 6. **Músicas:** conceder a permissão no app. O microfone já funciona (2026-12-18), com internet.
-   **Palavra de ativação:** autorizar o download do Vosk (modelo PT 32,5 MB + bibliotecas 14 MB).
+   **Palavra de ativação:** ligada no A20; testar com a sua voz, de perto e de longe, e dizer se erra ou dispara à toa (`WAKE_WORD.md`).
 7. **Quiosque completo:** `adb shell dpm set-device-owner …` só se quiser (aparelho sem contas; `KIOSK.md`).
 8. **Modelo:** o `qwen3:8b` acertou mais ferramentas (96% x 85%) e é mais lento; decidir se usa no modo dev.
 
@@ -76,5 +77,5 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 
 ## Próximo passo
 
-Itens 1–7 acima (cada um destrava uma parte já pronta), depois: palavra de ativação "JARVIS" e voz offline,
+Itens 1–7 acima (cada um destrava uma parte já pronta), depois: nome e pedido na mesma frase,
 QR no app, armazenamento em SQLite, APK assinado de release.

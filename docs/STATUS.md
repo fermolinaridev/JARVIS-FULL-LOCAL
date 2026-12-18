@@ -50,12 +50,12 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 6. **Microfone e músicas:** conceder as permissões no app; testar a voz falando de verdade.
 7. **Quiosque completo:** `adb shell dpm set-device-owner …` só se quiser (aparelho sem contas; `KIOSK.md`).
 8. **Modelo:** o `qwen3:8b` acertou mais ferramentas (96% x 85%) e é mais lento; decidir se usa no modo dev.
-9. **PIN de teste do quiosque** ficou criado no A20 (2468) porque a tela bloqueou antes de eu apagar: troque
-   pelo menu ou apague com `adb shell run-as net.jarvis.os rm shared_prefs/jarvis_kiosk.xml`.
 
 ## Limitações conhecidas
 
-- Diálogos nativos do HUD (título J.A.R.V.I.S., PIN oculto) compilados mas não vistos no aparelho (tela bloqueada).
+- Diálogos nativos do HUD (título J.A.R.V.I.S., PIN oculto) compilados e instalados, mas não vistos no aparelho
+  (a tela do A20 bloqueou com o PIN do Android). O PIN de teste do quiosque foi apagado; o app está fechado e
+  abre ao desbloquear (tela inicial) ou pelo ícone.
 - FPS real não medido (sem PresentMon); impacto em FPS com protocolo pronto, não executado.
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).

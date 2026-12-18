@@ -1,0 +1,103 @@
+"""Rotas do Command Center (fase 4): modos, clima, agenda e sincronização de notas.
+
+Registradas em server.ROUTES no fim de server.py. Mesmas regras das outras rotas:
+token por dispositivo, escopo exigido, corpo limitado, idempotência onde há escrita.
+"""
+from __future__ import annotations
+
+import re
+import time
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+from .modes import MODES
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .server import LinkHandler, LinkService
+    from .store import Device
+
+MAX_SYNC_NOTES = 50
+MAX_NOTE_CHARS = 2000
+_ORIGIN_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
+
+
+def r_modes(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    h._json(200, {"ok": True, **svc.modes.state()})
+
+
+def r_modes_set(h: "LinkHandler", svc: "LinkService", dev: "Device", body: dict[str, Any], q: Any) -> None:
+    from .server import ApiError, _require_request_id
+    rid = _require_request_id(body)
+    mode = body.get("mode")
+    if mode not in MODES:
+        raise ApiError(400, "bad_field", "modo desconhecido; use " + ", ".join(MODES))
+    rec, new = svc.registry.begin(dev.id, rid, "mode:set", mode)
+    if not new:
+        h._json(200, {"ok": True, "duplicate": True, **rec.public()})
+        return
+    svc.registry.update(rec, "running")
+    out = svc.modes.set(mode, by=f"device:{dev.id}")
+    svc.registry.update(rec, "completed", {"mode": out["mode"], "previous": out["previous"]})
+    svc.audit.write("mode", device=dev.id, mode=mode, previous=out["previous"])
+    h._json(200, {"ok": True, "duplicate": False, **out})
+
+
+def r_weather(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    h._json(200, svc.weather.get())
+
+
+def _store(svc: "LinkService") -> Any:
+    from .server import ApiError
+    getter = getattr(svc.core, "notes_store", None)
+    store = getter() if getter else None
+    if store is None:
+        raise ApiError(503, "notes_unavailable", "notas do Core indisponíveis")
+    return store
+
+
+def r_agenda(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    store = _store(svc)
+    events = store.list_events(upcoming_only=True)[:20]
+    notes = store.list_notes(limit=20)
+    h._json(200, {
+        "ok": True, "now": datetime.now().isoformat(timespec="seconds"),
+        "events": [{k: e.get(k) for k in ("id", "title", "when", "description")} for e in events],
+        "notes": [{k: n.get(k) for k in ("id", "text", "created_at", "origin")} for n in reversed(notes)],
+    })
+
+
+def r_notes_sync(h: "LinkHandler", svc: "LinkService", dev: "Device", body: dict[str, Any], q: Any) -> None:
+    """O celular manda as notas feitas offline. Cada uma tem um id estável
+    (origin_id): reenviar não duplica. Responde quais ids o Core já tem."""
+    from .server import ApiError
+    items = body.get("notes")
+    if not isinstance(items, list) or len(items) > MAX_SYNC_NOTES:
+        raise ApiError(400, "bad_field", f"'notes' precisa ser lista de até {MAX_SYNC_NOTES}")
+    store = _store(svc)
+    accepted, created = [], 0
+    for it in items:
+        if not isinstance(it, dict):
+            raise ApiError(400, "bad_field", "nota inválida")
+        oid, text, ts = it.get("id"), it.get("text"), it.get("ts")
+        if not isinstance(oid, str) or not _ORIGIN_ID.fullmatch(oid):
+            raise ApiError(400, "bad_field", "id de nota inválido")
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_NOTE_CHARS:
+            raise ApiError(400, "bad_field", "texto de nota inválido")
+        when = datetime.fromtimestamp(ts / 1000).isoformat(timespec="seconds") \
+            if isinstance(ts, (int, float)) and 0 < ts < 4e12 else datetime.now().isoformat(timespec="seconds")
+        _, new = store.import_note(text.strip(), oid, when, origin=dev.name)
+        created += int(new)
+        accepted.append(oid)
+    if created:
+        svc.audit.write("notes_sync", device=dev.id, created=created)
+        svc.notify_desktop({"type": "notes_changed", "source": "link"})
+    h._json(200, {"ok": True, "accepted": accepted, "created": created, "time": round(time.time(), 3)})
+
+
+ROUTES = {
+    ("GET", "/api/v1/modes"): (r_modes, None, True),
+    ("POST", "/api/v1/modes/set"): (r_modes_set, "actions", True),
+    ("GET", "/api/v1/weather"): (r_weather, None, True),
+    ("GET", "/api/v1/agenda"): (r_agenda, "assistant", True),
+    ("POST", "/api/v1/notes/sync"): (r_notes_sync, "assistant", True),
+}

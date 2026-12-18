@@ -123,6 +123,36 @@
   #pc-err { color: var(--danger); font-size: 13px; min-height: 16px; }
   #reactor { cursor: pointer; }
 
+  /* Páginas (um app, várias interfaces) */
+  .page { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .page.on { display: flex; }
+  body.p-home { --accent: #3fd8e0; --accent-dim: #1d7f86; --accent-bg: rgba(63,216,224,0.06); --accent-bd: rgba(63,216,224,0.22); }
+  #hclock { text-align: center; font-size: 64px; color: #dffcff; letter-spacing: 2px; margin-top: 2px; }
+  #hdate { text-align: center; font-size: 13px; color: var(--accent-dim); letter-spacing: 3px; margin-bottom: 8px; }
+  .home-body { flex: 1; overflow-y: auto; padding: 0 12px 8px; display: flex; flex-direction: column; gap: 10px; }
+  .tile { border: 1px solid var(--accent-bd); background: var(--accent-bg); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .tile .hd { display: flex; justify-content: space-between; color: var(--accent-dim); font-size: 11px; letter-spacing: 2px; }
+  .tile .big { font-size: 26px; color: #dffcff; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .sub { font-size: 12px; color: #8fc9cc; line-height: 1.4; }
+  .tile .sub.dim { color: #4f8a8e; }
+  .tile.na .big { color: #4f8a8e; font-size: 18px; }
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mode { flex: 1 1 18%; min-width: 58px; height: 40px; border-radius: 10px; border: 1px solid var(--accent-bd);
+    background: none; color: #8fc9cc; font-family: inherit; font-size: 11px; letter-spacing: 1px; }
+  .mode.on { color: #001214; background: var(--accent); border-color: var(--accent); }
+  .mode.busy { opacity: .5; }
+  .ag-row { display: flex; gap: 8px; font-size: 13px; color: #dffcff; padding: 3px 0; }
+  .ag-row b { color: var(--accent); font-weight: normal; min-width: 74px; }
+  .dock { display: flex; gap: 8px; padding: 8px 12px 16px; }
+  .dock .btn { flex: 1; height: 50px; }
+  .dock .btn.icon { flex: 0 0 50px; }
+  body.p-home .dock .btn { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-bg); }
+  .shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .sc { height: 58px; border-radius: 12px; border: 1px solid var(--accent-bd); background: var(--accent-bg); color: var(--accent);
+    font-family: inherit; font-size: 10px; letter-spacing: 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .sc:disabled { opacity: .3; }
+  #hquick .q { color: var(--accent); border-color: var(--accent-bd); background: var(--accent-bg); }
+
   /* Modo ambiente: anti burn-in do AMOLED (preto puro = pixel apagado) */
   #ambient { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
     align-items: center; justify-content: center; z-index: 20; }
@@ -141,9 +171,59 @@
 </head>
 <body>
   <header>
-    <span class="brand">J.A.R.V.I.S.</span>
+    <span style="display:flex;align-items:center;gap:10px">
+      <button id="back-home" class="btn icon" data-icon="home" aria-label="Início" style="display:none;height:34px;width:40px"></button>
+      <span class="brand" id="brand">J.A.R.V.I.S.</span></span>
     <span><span id="mic-chip" class="chip bad" style="display:none">● MIC</span> <span id="link" class="chip">INICIANDO</span></span>
   </header>
+  <!-- Command Center (página inicial) -->
+  <section id="page-home" class="page">
+    <div id="hclock">--:--</div>
+    <div id="hdate"></div>
+    <div class="home-body">
+      <div class="grid2">
+        <div class="tile" id="t-weather"><div class="hd"><span>CLIMA</span><span id="w-place"></span></div>
+          <div class="big" id="w-temp">—</div><div class="sub" id="w-desc">carregando…</div></div>
+        <div class="tile" id="t-pc"><div class="hd"><span>COMPUTADOR</span><span id="pc-link"></span></div>
+          <div class="big" id="pc-state">—</div><div class="sub" id="pc-ai"></div></div>
+        <div class="tile" id="t-batt"><div class="hd"><span>ESTE APARELHO</span><span id="b-temp"></span></div>
+          <div class="big" id="b-pct">—</div><div class="sub" id="b-state"></div></div>
+        <div class="tile" id="t-clock"><div class="hd"><span>TIMERS · ALARMES</span></div>
+          <div class="big" id="c-next">—</div><div class="sub" id="c-more"></div></div>
+      </div>
+      <div class="tile"><div class="hd"><span>MODO</span><span id="mode-real"></span></div>
+        <div class="modes" id="modes" style="margin-top:8px">
+          <button class="mode" data-mode="normal">NORMAL</button>
+          <button class="mode" data-mode="developer">DEV</button>
+          <button class="mode" data-mode="gaming">JOGO</button>
+          <button class="mode" data-mode="standby">STANDBY</button>
+          <button class="mode" data-mode="research">PESQUISA</button>
+        </div></div>
+      <div class="tile" id="t-agenda"><div class="hd"><span>AGENDA · LEMBRETES</span><span id="ag-count"></span></div>
+        <div id="ag-list" style="margin-top:6px"></div></div>
+      <div class="shortcuts" id="shortcuts">
+        <button class="sc" data-go="assistant"><span data-icon="mic"></span>ASSISTENTE</button>
+        <button class="sc" data-go="monitor"><span data-icon="chart"></span>MONITOR</button>
+        <button class="sc" data-go="notes"><span data-icon="note"></span>NOTAS</button>
+        <button class="sc" data-go="menu"><span data-icon="menu"></span>MENU</button>
+      </div>
+      <div id="hquick" class="quick-row" style="display:flex;justify-content:space-around">
+        <button class="q" data-a="media.previous" data-icon="prev" aria-label="Anterior"></button>
+        <button class="q" data-a="media.play_pause" data-icon="playpause" aria-label="Tocar ou pausar"></button>
+        <button class="q" data-a="media.next" data-icon="next" aria-label="Próxima"></button>
+        <button class="q" data-a="volume.down" data-p='{"steps":4}' data-icon="voldown" aria-label="Baixar volume"></button>
+        <button class="q" data-a="volume.up" data-p='{"steps":4}' data-icon="volup" aria-label="Aumentar volume"></button>
+        <button class="q" data-a="volume.mute" data-icon="mute" aria-label="Mudo"></button>
+      </div>
+    </div>
+    <div class="dock">
+      <button id="h-mic" class="btn icon" data-icon="mic" aria-label="Falar"></button>
+      <button id="h-talk" class="btn">FALAR COM O JARVIS</button>
+    </div>
+  </section>
+
+  <!-- JARVIS Assistant -->
+  <section id="page-assistant" class="page">
   <div id="clock">--:--</div>
   <div id="date"></div>
 
@@ -170,6 +250,7 @@
     <input id="input" type="text" maxlength="2000" placeholder="Fale com o JARVIS…" autocomplete="off" enterkeyhint="send">
     <button id="send" class="btn">ENVIAR</button>
   </div>
+  </section>
 
   <!-- Pareamento -->
   <div id="pair" class="overlay">
@@ -267,12 +348,15 @@
 
   // -- relógio local: funciona sem o Core
   var DIAS = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+  var MESES_L = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
   var MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function tick() {
     var d = new Date();
     $('clock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
     $('date').textContent = DIAS[d.getDay()] + ' · ' + d.getDate() + ' ' + MESES[d.getMonth()];
+    $('hclock').textContent = $('clock').textContent;
+    $('hdate').textContent = DIAS[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES_L[d.getMonth()];
     $('a-clock').textContent = $('clock').textContent;
     $('a-date').textContent = $('date').textContent;
   }
@@ -321,6 +405,7 @@
     try {
       $('home-btn').textContent = B.isDefaultHome() ? 'TELA INICIAL: JARVIS (TROCAR)' : 'USAR COMO TELA INICIAL';
     } catch (e) {}
+    if (NAV.page === 'home') drawHome();
     try {
       var v = JSON.parse(B.voiceLibrary());
       $('menu-info').textContent += ' · voz offline ' + v.have + '/' + v.total;
@@ -372,7 +457,7 @@
     action: function (d) { if (!d.ok) note((d.action || 'ação') + ': ' + (d.message || 'falhou')); },
     error: function (d) { S.busy = false; note(d.message || 'erro'); render(); },
     local: function (d) { add('jarvis local', d.text || ''); },
-    clock: function (d) { S.clock = d.items || []; drawTimers(); },
+    clock: function (d) { S.clock = d.items || []; drawTimers(); if (NAV.page === 'home') drawHome(); },
     ring: function (d) {
       $('ring-title').textContent = d.kind === 'alarm' ? 'ALARME' : 'TIMER';
       $('ring-label').textContent = d.label || (d.kind === 'alarm' ? '' : 'tempo esgotado');
@@ -381,6 +466,150 @@
     ring_stop: function () { show('ring', false); },
     telemetry: function (t) { drawPc(t); }
   };
+
+  // -- navegação: páginas visuais separadas do modo operacional
+  var NAV = { page: null, stack: [], autoOpened: false, lastManual: 0, lastAuto: 0 };
+  var PAGES = ['home', 'assistant'];
+  function go(page, opts) {
+    opts = opts || {};
+    if (PAGES.indexOf(page) < 0 || page === NAV.page) return;
+    if (opts.auto) {
+      if (Date.now() - NAV.lastAuto < 1500) return;   // sem alternâncias repetitivas
+      NAV.lastAuto = Date.now();
+    } else NAV.lastManual = Date.now();
+    if (NAV.page && !opts.replace) { NAV.stack.push(NAV.page); if (NAV.stack.length > 10) NAV.stack.shift(); }
+    NAV.autoOpened = !!opts.auto;
+    NAV.page = page;
+    for (var i = 0; i < PAGES.length; i++) {
+      var el = $('page-' + PAGES[i]); if (el) el.className = 'page' + (PAGES[i] === page ? ' on' : '');
+    }
+    document.body.className = document.body.className.replace(/\bp-\w+/g, '').trim() + ' p-' + page;
+    $('back-home').style.display = page === 'home' ? 'none' : '';
+    if (window.onPage) window.onPage(page);
+  }
+  function goBack() {
+    var prev = NAV.stack.pop() || 'home';
+    go(prev, { replace: true });
+  }
+  // Conversa aberta automaticamente (voz/evento): volta à página anterior quando acaba,
+  // nunca no meio de uma interação manual.
+  setInterval(function () {
+    if (NAV.page !== 'assistant' || !NAV.autoOpened) return;
+    if (S.busy || S.speaking || S.mic !== 'idle' || overlayOpenAny() || $('input').value) return;
+    if (Date.now() - Math.max(NAV.lastAuto, NAV.lastManual, S.lastActivity || 0) > 15000) goBack();
+  }, 2000);
+  function overlayOpenAny() { return document.querySelectorAll('.overlay.show').length > 0; }
+
+  // -- Command Center
+  S.modes = null; S.weather = null; S.agenda = null; S.battery = null; S.mode = null; S.modeBusy = null;
+  var MODE_LABEL = { normal: 'NORMAL', developer: 'DESENVOLVEDOR', gaming: 'JOGO', standby: 'STANDBY', research: 'PESQUISA' };
+  function drawHome() {
+    // clima
+    var w = S.weather, tw = $('t-weather');
+    if (!online() && !w) { tw.className = 'tile na'; $('w-temp').textContent = 'indisponível'; $('w-desc').textContent = 'vem pelo PC'; }
+    else if (w && w.configured === false) { tw.className = 'tile na'; $('w-temp').textContent = 'não configurado'; $('w-desc').textContent = 'defina a cidade no PC'; }
+    else if (w && w.ok === false) { tw.className = 'tile na'; $('w-temp').textContent = 'indisponível'; $('w-desc').textContent = w.message || ''; }
+    else if (w) {
+      tw.className = 'tile';
+      $('w-temp').textContent = n(w.temperature_c, '°C', 0) + (w.feels_like_c != null ? '  ·  sens. ' + n(w.feels_like_c, '°', 0) : '');
+      var d0 = (w.days || [])[0] || {};
+      $('w-desc').textContent = (w.description || '') + (d0.min_c != null ? '  ' + n(d0.min_c, '°', 0) + ' / ' + n(d0.max_c, '°', 0) : '') +
+        (d0.rain_percent != null ? '  · chuva ' + d0.rain_percent + '%' : '');
+      $('w-place').textContent = (w.place || '').toUpperCase();
+    }
+    // computador e IA
+    var l = LINK_LABEL[S.link] || [S.link, ''];
+    $('pc-link').textContent = l[0];
+    if (online()) {
+      $('t-pc').className = 'tile';
+      $('pc-state').textContent = 'ONLINE';
+      $('pc-ai').textContent = (S.info.model || 'LLM ?') + (S.info.llm_ok ? '' : ' (fora)') + ' · voz ' + (S.info.tts_ok ? 'OK' : 'indisponível');
+    } else {
+      $('t-pc').className = 'tile na';
+      $('pc-state').textContent = S.link === 'RECONNECTING' ? 'procurando…' : 'fora do ar';
+      $('pc-ai').textContent = 'offline: timers, alarmes, notas e hora';
+    }
+    // bateria
+    var b = S.battery;
+    if (b && b.percent != null) {
+      $('b-pct').textContent = b.percent + '%';
+      $('b-state').textContent = b.charging ? 'carregando' : b.plugged ? 'na tomada' : 'na bateria';
+      $('b-temp').textContent = b.temp_c != null ? Math.round(b.temp_c) + '°C' : '';
+      $('t-batt').className = 'tile' + (b.percent <= 15 && !b.charging ? ' na' : '');
+    }
+    // timers e alarmes
+    var items = (S.clock || []).slice().sort(function (a, c) { return a.at - c.at; });
+    if (!items.length) { $('c-next').textContent = 'nenhum'; $('c-more').textContent = 'diga "timer de 10 minutos"'; }
+    else {
+      var it = items[0], dd = new Date(it.at);
+      $('c-next').textContent = it.kind === 'alarm' ? '⏰ ' + pad(dd.getHours()) + ':' + pad(dd.getMinutes()) : '⏱ ' + fmtLeft(it.at - Date.now());
+      $('c-more').textContent = (it.label || (it.kind === 'alarm' ? 'alarme' : 'timer')) + (items.length > 1 ? ' · +' + (items.length - 1) : '');
+    }
+    // modos
+    var ms = document.querySelectorAll('.mode');
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i].getAttribute('data-mode');
+      ms[i].className = 'mode' + (m === S.mode ? ' on' : '') + (m === S.modeBusy ? ' busy' : '');
+      ms[i].disabled = !online();
+    }
+    var real = S.modes && S.modes.real;
+    $('mode-real').textContent = !online() ? 'PC fora do ar' : !S.mode ? '' :
+      'LLM ' + (real && real.llm_loaded === true ? 'carregado' : real && real.llm_loaded === false ? 'descarregado' : '?') +
+      ' · voz ' + (real && real.tts_loaded ? 'carregada' : 'livre');
+    // agenda e lembretes
+    var box = $('ag-list'); box.innerHTML = '';
+    var ag = S.agenda, rows = 0;
+    if (ag && ag.events) ag.events.slice(0, 3).forEach(function (e) {
+      var r = document.createElement('div'); r.className = 'ag-row';
+      var bb = document.createElement('b'); bb.textContent = fmtWhen(e.when);
+      var sp = document.createElement('span'); sp.textContent = e.title;
+      r.appendChild(bb); r.appendChild(sp); box.appendChild(r); rows++;
+    });
+    var local = []; try { local = JSON.parse(B.localNotes()); } catch (e2) {}
+    var pending = local.filter(function (x) { return !x.synced; }).length;
+    var notesTxt = (ag && ag.notes ? ag.notes.length + ' notas no PC' : '') + (local.length ? (ag && ag.notes ? ' · ' : '') + local.length + ' no aparelho' + (pending ? ' (' + pending + ' a sincronizar)' : '') : '');
+    if (!rows) { var em = document.createElement('div'); em.className = 'sub dim'; em.textContent = ag ? 'Nenhum compromisso próximo.' : (online() ? 'carregando…' : 'agenda do PC indisponível offline'); box.appendChild(em); }
+    $('ag-count').textContent = notesTxt;
+    var sc = document.querySelectorAll('.sc[data-go="monitor"]');
+    for (var k = 0; k < sc.length; k++) sc[k].disabled = false;
+  }
+  function fmtWhen(iso) {
+    var d = new Date(iso); if (isNaN(d)) return (iso || '').slice(0, 16);
+    var t = new Date(), tm = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+    var day = d.toDateString() === t.toDateString() ? 'hoje' : d.toDateString() === tm.toDateString() ? 'amanhã' : d.getDate() + '/' + (d.getMonth() + 1);
+    return day + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  handlers.home = function (d) {
+    if (d.modes) { S.modes = d.modes; S.mode = d.modes.mode; }
+    if (d.weather) S.weather = d.weather;
+    if (d.agenda) S.agenda = d.agenda;
+    drawHome();
+  };
+  handlers.mode = function (d) {
+    if (d.mode) S.mode = d.mode;
+    if (d.state && d.state.real) S.modes = d.state;
+    S.modeBusy = null; drawHome();
+  };
+  handlers.battery = function (d) { S.battery = d; drawHome(); };
+  handlers.notes_synced = function (d) { note(d.count + (d.count === 1 ? ' nota sincronizada' : ' notas sincronizadas') + ' com o PC'); drawHome(); };
+  var mb = document.querySelectorAll('.mode');
+  for (var mi = 0; mi < mb.length; mi++) mb[mi].onclick = function () {
+    var m = this.getAttribute('data-mode'); if (m === S.mode) return;
+    S.modeBusy = m; drawHome(); B.setMode(m);
+  };
+  var scs = document.querySelectorAll('.sc');
+  for (var si = 0; si < scs.length; si++) scs[si].onclick = function () {
+    var g = this.getAttribute('data-go');
+    if (g === 'monitor') openPc();
+    else if (g === 'notes') { drawNotes(); show('notes', true); }
+    else if (g === 'menu') { render(); show('menu', true); }
+    else go(g);
+  };
+  $('back-home').onclick = function () { go('home'); };
+  $('h-talk').onclick = function () { go('assistant'); setTimeout(function () { $('input').focus(); }, 50); };
+  $('h-mic').onclick = function () { go('assistant', { auto: true }); $('mic-btn').onclick(); };
+  setInterval(function () { if (NAV.page === 'home' && online()) B.refreshHome(); }, 10 * 60000);
+  setInterval(function () { if (NAV.page === 'home' && S.clock && S.clock.length) drawHome(); }, 1000);
 
   // -- painel do PC
   function bar(id, pct, hot) {
@@ -472,6 +701,7 @@
       else if ($('notes').className.indexOf('show') >= 0) show('notes', false);
       else if ($('menu').className.indexOf('show') >= 0) show('menu', false);
       else if ($('confirm').className.indexOf('show') >= 0) B.confirmPairing(false);
+      else if (NAV.page !== 'home') goBack();
     }
   };
 
@@ -516,7 +746,10 @@
     volup: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 9.5a3.5 3.5 0 0 1 0 5" /><path d="M18.5 7a7 7 0 0 1 0 10" />',
     mute: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 9l5 6M21 9l-5 6" />',
     menu: '<path d="M4 7h16M4 12h16M4 17h16" />',
-    mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />'
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />',
+    home: '<path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" />',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />',
+    note: '<path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h4" />'
   };
   var ic = document.querySelectorAll('[data-icon]');
   for (var k = 0; k < ic.length; k++) {
@@ -544,7 +777,7 @@
       case 'listening': setMic('listening'); break;
       case 'partial': setMic('partial'); $('input').value = d.text || ''; break;
       case 'processing': setMic('processing'); break;
-      case 'final': setMic('idle'); $('input').value = ''; add('user', d.text); B.send(d.text); break;
+      case 'final': setMic('idle'); $('input').value = ''; add('user', d.text); S.lastActivity = Date.now(); B.send(d.text); break;
       case 'error': setMic('idle'); note(d.message || 'erro no microfone'); break;
       default: setMic('idle');
     }
@@ -593,11 +826,15 @@
   window.jarvisNative.wake = wake;
   var baseOn = window.jarvisNative.on;
   window.jarvisNative.on = function (type, data) {   // atividade do JARVIS acorda a tela
+    if (type === 'event' && data && /^assistant\./.test(data.type)) S.lastActivity = Date.now();
+    if (type === 'local' || type === 'speaking') S.lastActivity = Date.now();
+    if (type === 'event' && data && data.type === 'assistant.thinking' && NAV.page !== 'assistant') go('assistant', { auto: true });
     if (type === 'speaking' && data && data.on) wake();
     if (type === 'event' && data && /^assistant\.(response|error)/.test(data.type)) wake();
     if (type === 'pair_confirm' || type === 'needs_pairing' || type === 'ring' || type === 'local') wake();
     baseOn(type, data);
   };
+  go('home');
   render();
 })();
 </script>

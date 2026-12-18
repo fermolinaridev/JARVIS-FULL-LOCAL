@@ -116,6 +116,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 emitLink(LinkState.AUTH_REQUIRED, null)
                 return
             }
+            emit("mode", JSONObject().put("mode", st.optString("mode", "normal")))
             val llm = st.optJSONObject("llm")
             val tts = st.optJSONObject("tts")
             if (tts != null && tts.isNull("error")) speaker.prefetchLibrary() // voz offline no aparelho
@@ -129,6 +130,8 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                     .put("tts_ok", tts != null && tts.isNull("error"))
                     .put("core", PinnedTls.shortFingerprint(c.pin)),
             )
+            syncNotes(c)
+            loadHome()
         } catch (_: Unreachable) {
             // estado OFFLINE já emitido pelo cliente
         } catch (e: Exception) {
@@ -146,6 +149,8 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 if (voiceEnabled) speaker.speak(payload.optString("text"))
             }
             "assistant.cancelled", "assistant.error" -> activeRequest = null
+            "mode.changed" -> emit("mode", JSONObject().put("mode", payload.optString("mode"))
+                .put("state", payload.optJSONObject("state") ?: JSONObject()))
         }
         emit("event", JSONObject().put("type", type).put("payload", payload))
     }
@@ -167,7 +172,10 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         io.execute {
             try {
                 val r = c.sendMessage(t, rid)
-                if (r.status !in 200..299) {
+                if (r.status == 409 && r.errorCode == "mode_blocks_llm") {
+                    activeRequest = null
+                    localReply(VoiceLibrary.MODE_BLOCKS_LLM)
+                } else if (r.status !in 200..299) {
                     activeRequest = null
                     emit("error", JSONObject().put("message", LinkClient.describe(r)))
                 }
@@ -221,6 +229,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 if (arr.length() == 0) localReply(VoiceLibrary.NO_NOTES)
                 else localReply((0 until arr.length()).joinToString("\n") { "• " + arr.getJSONObject(it).optString("text") })
             }
+            is LocalCommand.SetMode -> setMode(cmd.mode)
             LocalCommand.TellTime -> {
                 val now = Date()
                 localReply("São ${SimpleDateFormat("HH'h'mm", Locale("pt", "BR")).format(now)}, senhor.")
@@ -254,6 +263,51 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
             }
         }, "jarvis-telemetry").apply { isDaemon = true; start() }
+    }
+
+    // -- Command Center: modos, clima, agenda, sincronização
+
+    fun setMode(mode: String) {
+        val c = client
+        if (c == null || !coreOnline()) {
+            localReply(VoiceLibrary.CORE_OFFLINE)
+            return
+        }
+        io.execute {
+            try {
+                val out = c.setMode(mode)
+                emit("mode", JSONObject().put("mode", out.optString("mode")).put("state", out.optJSONObject("state") ?: JSONObject()))
+                localReply(VoiceLibrary.MODE_DONE[out.optString("mode")] ?: VoiceLibrary.AT_YOUR_SERVICE)
+            } catch (e: Exception) {
+                emit("error", JSONObject().put("message", e.message ?: "falha ao trocar o modo"))
+                localReply(VoiceLibrary.MODE_FAILED)
+            }
+        }
+    }
+
+    /** Dados do Command Center que vêm do Core. Cada parte falha sozinha. */
+    fun loadHome() {
+        val c = client ?: return
+        if (!coreOnline()) return
+        val out = JSONObject()
+        runCatching { c.getJson("/api/v1/modes") }.getOrNull()?.let { out.put("modes", it) }
+        runCatching { c.getJson("/api/v1/weather", timeoutMs = 9000) }.getOrNull()?.let { out.put("weather", it) }
+        runCatching { c.getJson("/api/v1/agenda") }.getOrNull()?.let { out.put("agenda", it) }
+        emit("home", out)
+    }
+
+    fun refreshHome() = io.execute { loadHome() }
+
+    private fun syncNotes(c: LinkClient) {
+        val pending = notes.pending()
+        if (pending.length() == 0) return
+        try {
+            val ok = c.syncNotes(pending)
+            notes.markSynced(ok.toSet())
+            if (ok.isNotEmpty()) emit("notes_synced", JSONObject().put("count", ok.size))
+        } catch (_: Exception) {
+            // fica pendente; tenta de novo na próxima conexão
+        }
     }
 
     fun stopRinging() {

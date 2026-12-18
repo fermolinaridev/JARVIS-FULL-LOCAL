@@ -22,15 +22,23 @@ object VoiceLibrary {
     const val CORE_OFFLINE = "Sem conexão com o Core, senhor. Offline eu cuido de timers, alarmes, notas e da hora."
     const val CORE_FAILED = "Não consegui falar com o Core, senhor. Offline eu cuido de timers, alarmes, notas e da hora."
 
-    /** Também do CLAUDE.md, para os modos e a energia (fases 5/9). */
-    private val FUTURE = listOf(
-        "Modo desenvolvedor ativado.", "Iniciando o computador.", "Computador operacional.",
+    const val MODE_FAILED = "Não consegui trocar o modo, senhor."
+    const val MODE_BLOCKS_LLM = "Modo jogo ativo, senhor. Para perguntas, saia do modo jogo."
+    val MODE_DONE = mapOf(
+        "developer" to "Modo desenvolvedor ativado.",
+        "gaming" to "Modo jogo ativado. Bom jogo, senhor.",
+        "normal" to "Modo normal ativado.",
+        "standby" to "Modo standby ativado.",
+        "research" to "Modo pesquisa ativado.",
     )
+    const val BOOTING = "Iniciando o computador."
+    const val PC_ONLINE = "Computador operacional."
 
     val PHRASES: List<String> = listOf(
         AT_YOUR_SERVICE, NOTE_SAVED, NO_NOTES, NO_TIMERS, NO_TIMERS_TO_CANCEL, NO_ALARMS_TO_CANCEL,
         TIMER_CANCELLED, ALARM_CANCELLED, TIME_UP, CORE_OFFLINE, CORE_FAILED,
-    ) + FUTURE
+        MODE_FAILED, MODE_BLOCKS_LLM, BOOTING, PC_ONLINE,
+    ) + MODE_DONE.values
 
     /** Os trechos exatamente como o Speaker os pede (mesma divisão em frases). */
     val CHUNKS: Set<String> by lazy { PHRASES.flatMap { Speaker.split(it) }.toSet() }

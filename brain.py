@@ -19,6 +19,9 @@ from config import KEEP_ALIVE, MAX_TOOL_ITERATIONS, MODEL_NAME, NUM_CTX, OLLAMA_
 from memory import Memory
 from tools import TOOL_SCHEMAS, call_tool
 
+# Modo desenvolvedor (link/modes.py) mantém o modelo residente por mais tempo.
+KEEP_ALIVE_OVERRIDE: str | None = None
+
 
 def _to_dict(obj: Any) -> Any:
     """Normaliza respostas do cliente Ollama (pydantic ou dict) para dict puro."""
@@ -76,7 +79,7 @@ class Brain:
                 # Sem "thinking": o raciocínio oculto do qwen3 custava ~30 s
                 # antes da primeira palavra (JARVIS_THINK=1 religa).
                 think=THINK,
-                keep_alive=KEEP_ALIVE,
+                keep_alive=KEEP_ALIVE_OVERRIDE or KEEP_ALIVE,
             )
         except Exception as e:
             raise RuntimeError(f"falha ao consultar Ollama: {e}") from e

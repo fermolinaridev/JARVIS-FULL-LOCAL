@@ -33,6 +33,8 @@ import tools
 from . import API_VERSION, actions
 from .events import DeltaCoalescer, EventHub, Gap
 from .gpu import GpuSampler
+from .modes import ModeManager
+from .weather import WeatherService
 from .store import AuditLog, Device, DeviceStore, Pairing, TokenBucket, ensure_certificate, restrict_dir
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -346,6 +348,21 @@ class LinkHandler(BaseHTTPRequestHandler):
         self._json(err.status, {"ok": False, "error": {"code": err.code, "message": err.message}})
 
     # -- entrada
+    def _drain(self) -> None:
+        """Lê e descarta um corpo pequeno antes de recusar o pedido (401/403/404).
+        Fechar com dados por ler faz o Windows mandar RST e a resposta se perde:
+        o cliente veria 'inalcançável' em vez de 'token revogado'."""
+        raw = (self.headers.get("Content-Length") or "0").strip()
+        if self.headers.get("Transfer-Encoding") or not (raw.isascii() and raw.isdigit()) or len(raw) > 9:
+            return
+        left = min(int(raw), MAX_BODY)
+        try:
+            while left > 0 and (chunk := self.rfile.read(min(left, 65536))):
+                left -= len(chunk)
+        except (OSError, ssl.SSLError):
+            pass
+        self._body_read = True
+
     def _body(self) -> dict[str, Any]:
         raw = (self.headers.get("Content-Length") or "0").strip()
         if self.headers.get("Transfer-Encoding") or not (raw.isascii() and raw.isdigit()) or len(raw) > 9:
@@ -358,6 +375,7 @@ class LinkHandler(BaseHTTPRequestHandler):
             left = min(length, 1024 * 1024)
             while left > 0 and (chunk := self.rfile.read(min(left, 65536))):
                 left -= len(chunk)
+            self._body_read = True  # já descartado: _drain não deve esperar mais nada
             self.close_connection = True
             raise ApiError(413, "too_large", "corpo grande demais")
         if not length:
@@ -414,6 +432,7 @@ class LinkHandler(BaseHTTPRequestHandler):
         except ApiError as e:
             if method == "POST" and not self._body_read:
                 self.close_connection = True  # corpo não lido: a conexão não serve para a próxima
+                self._drain()
             self._error(e)
         except (OSError, ssl.SSLError):
             self.close_connection = True
@@ -526,6 +545,8 @@ def r_events(h: LinkHandler, svc: "LinkService", dev: Device, body: Any, q: dict
 def r_message(h: LinkHandler, svc: "LinkService", dev: Device, body: dict[str, Any], q: Any) -> None:
     rid = _require_request_id(body)
     text = _str_field(body, "text", MAX_MESSAGE_CHARS)
+    if not svc.modes.llm_allowed():
+        raise ApiError(409, "mode_blocks_llm", "modo jogo: o LLM está descarregado para não pesar no jogo")
     rec, new = svc.assistant.submit(dev, rid, text)
     h._json(202 if new else 200, {"ok": True, "duplicate": not new, **rec.public()})
 
@@ -552,6 +573,8 @@ def r_assistant_status(h: LinkHandler, svc: "LinkService", dev: Device, body: An
 
 def r_speech(h: LinkHandler, svc: "LinkService", dev: Device, body: dict[str, Any], q: Any) -> None:
     text = _str_field(body, "text", MAX_SPEECH_CHARS)
+    if not svc.modes.speech_allowed():
+        raise ApiError(409, "mode_blocks_speech", "modo jogo: síntese de voz suspensa (use as frases guardadas)")
     language = _str_field(body, "language", 8, required=False) or "pt"
     if not re.fullmatch(r"[a-z]{2}(-[a-z]{2})?", language):
         raise ApiError(400, "bad_field", "language inválido")
@@ -659,6 +682,16 @@ class LinkService:
         self.hub = EventHub(self.epoch)
         self.registry = RequestRegistry()
         self.assistant = AssistantManager(self)
+        self.weather = WeatherService()
+        self.modes = ModeManager(core, data_dir=self.data_dir, on_change=self._mode_changed, log=self.log)
+
+    def _mode_changed(self, ev: dict[str, Any]) -> None:
+        payload = {"mode": ev["mode"], "previous": ev["previous"], "by": ev["by"],
+                   "effects": ev["effects"], "state": ev["state"]}
+        if self.enabled and hasattr(self, "store"):
+            for d in self.store.list():
+                self.hub.publish(d["id"], "mode.changed", payload)
+        self.notify_desktop({"type": "mode_changed", **payload})
 
     @property
     def enabled(self) -> bool:
@@ -775,7 +808,8 @@ class LinkService:
                 "assistant_audio_upload": False,  # STT no Core ainda não existe
                 "speech": bool(tts) and not tts.get("error"),
                 "telemetry_system": True, "telemetry_gpu": False, "telemetry_game": False,
-                "modes": False, "dashboard_sync": False, "sync": False,
+                "modes": True, "weather": WeatherService.config() is not None,
+                "agenda": True, "notes_sync": True, "dashboard_sync": False, "sync": False,
             },
             "actions": actions.catalog() if "actions" in dev.scopes else [],
             "limits": {"message_chars": MAX_MESSAGE_CHARS, "speech_chars": MAX_SPEECH_CHARS, "body_bytes": MAX_BODY},
@@ -792,7 +826,7 @@ class LinkService:
             "assistant": {"busy": cur is not None, "request_id": cur.request_id if cur else None},
             "llm": {"ok": ok, "model": self.core.model, "detail": detail},
             "tts": {k: tts.get(k) for k in ("loaded", "device", "device_requested", "error") if k in tts},
-            "mode": None,  # modos operacionais: fase 6
+            "mode": self.modes.mode,
         }
 
     def telemetry(self, processes: bool = False) -> dict[str, Any]:
@@ -828,3 +862,8 @@ class LinkService:
         if processes:
             out["processes"] = raw.get("processes")
         return out
+
+
+from .features import ROUTES as _FEATURE_ROUTES  # noqa: E402
+
+ROUTES.update(_FEATURE_ROUTES)

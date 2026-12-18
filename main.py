@@ -248,6 +248,36 @@ class _CoreAdapter:
             raise RuntimeError("TTS local indisponível")
         return tts_engine.synthesize(text, language=language)
 
+    # -- modos operacionais (link/modes.py): só o modelo do JARVIS, nunca outros
+    def llm_models(self) -> list[dict[str, Any]] | None:
+        try:
+            r = requests.get(f"{OLLAMA_HOST}/api/ps", timeout=2)
+            r.raise_for_status()
+        except Exception:  # noqa: BLE001
+            return None
+        return [{"name": m.get("name"), "size_vram_mb": round((m.get("size_vram") or 0) / 2**20),
+                 "expires_at": m.get("expires_at")} for m in r.json().get("models", [])]
+
+    def llm_unload(self) -> str:
+        import brain as brain_mod
+        brain_mod.KEEP_ALIVE_OVERRIDE = None
+        r = requests.post(f"{OLLAMA_HOST}/api/generate", json={"model": MODEL_NAME, "keep_alive": 0}, timeout=15)
+        r.raise_for_status()
+        return r.json().get("done_reason") or "ok"
+
+    def llm_preload(self, keep_alive: str) -> str:
+        import brain as brain_mod
+        brain_mod.KEEP_ALIVE_OVERRIDE = keep_alive
+        r = requests.post(f"{OLLAMA_HOST}/api/generate", json={"model": MODEL_NAME, "keep_alive": keep_alive}, timeout=120)
+        r.raise_for_status()
+        return "carregado"
+
+    def tts_unload(self) -> bool:
+        return bool(tts_engine and tts_engine.ENGINE.unload())
+
+    def notes_store(self) -> Any:
+        return NOTES
+
 
 LINK = LinkService(_CoreAdapter(), notify_desktop=BUS.publish)
 

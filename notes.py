@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from datetime import datetime
 from typing import Any
@@ -12,6 +13,7 @@ from config import NOTES_FILE
 class NotesStore:
     def __init__(self) -> None:
         self.data: dict[str, list[dict[str, Any]]] = {"notes": [], "events": []}
+        self._lock = threading.RLock()
         self._load()
 
     def _load(self) -> None:
@@ -41,6 +43,25 @@ class NotesStore:
         self.data["notes"].append(note)
         self._save()
         return note
+
+    def import_note(self, text: str, origin_id: str, created_at: str, origin: str = "") -> tuple[dict[str, Any], bool]:
+        """Nota vinda de outro aparelho (sincronização). Idempotente por origin_id:
+        reenviar a mesma nota não duplica. Devolve (nota, criada_agora)."""
+        with self._lock:
+            for n in self.data["notes"]:
+                if n.get("origin_id") == origin_id:
+                    return n, False
+            note = {
+                "id": uuid.uuid4().hex[:8],
+                "title": text[:40],
+                "text": text,
+                "created_at": created_at,
+                "origin_id": origin_id,
+                "origin": origin,
+            }
+            self.data["notes"].append(note)
+            self._save()
+            return note, True
 
     def list_notes(self, limit: int = 50) -> list[dict[str, Any]]:
         return list(self.data["notes"][-limit:])

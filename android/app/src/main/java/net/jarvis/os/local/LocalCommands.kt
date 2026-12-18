@@ -13,6 +13,8 @@ sealed class LocalCommand {
     data class AddNote(val text: String) : LocalCommand()
     object ListNotes : LocalCommand()
     object TellTime : LocalCommand()
+    /** Modo operacional do Core (normal, standby, developer, gaming, research). */
+    data class SetMode(val mode: String) : LocalCommand()
 }
 
 /**
@@ -48,6 +50,15 @@ object LocalCommands {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
 
+    private val MODE = Regex("^((ativar?|ative|ativa|entrar?|entre|entra|ligar?|ligue|liga|mudar?|mude|muda|trocar?|troque|troca|colocar?|coloque|coloca|ir|va|vai)( (no|o|para o|pro|em|pra))? )?modo( de)? ([a-z ]+?)( ativado)?$")
+    private val MODE_WORDS = linkedMapOf(
+        "jogo|gamer|gaming|game|jogar" to "gaming",
+        "desenvolvedor|desenvolvimento|dev|developer|programacao|programador" to "developer",
+        "normal|padrao" to "normal",
+        "standby|stand by|espera|descanso|economia|repouso" to "standby",
+        "pesquisa|research|laboratorio" to "research",
+    )
+
     private val UNIT = "(segundos?|seg|s|minutos?|min|m|horas?|h)"
     private val DURATION = Regex("(\\d{1,4})\\s*$UNIT\\b")
 
@@ -74,8 +85,15 @@ object LocalCommands {
     }
 
     fun parse(raw: String, coreOnline: Boolean): LocalCommand? {
-        val t = words2digits(normalize(raw))
+        val t = words2digits(normalize(raw)).replace(Regex("^jarvis[,!.:]?\\s+"), "").trim()
         if (t.isEmpty() || t.length > 200) return null
+
+        // modos operacionais: sempre determinísticos (nunca passam pelo LLM)
+        MODE.find(t)?.let { m ->
+            val word = m.groupValues[6]
+            val mode = MODE_WORDS.entries.firstOrNull { (k, _) -> Regex("^($k)$").matches(word) }?.value
+            if (mode != null) return LocalCommand.SetMode(mode)
+        }
 
         if (Regex("^(parar?|para|desligar?|silenciar?)( o)? (alarme|despertador|timer|temporizador)$").matches(t) ||
             t == "chega" || t == "ok parar"

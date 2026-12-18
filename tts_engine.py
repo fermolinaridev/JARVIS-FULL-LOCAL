@@ -287,6 +287,29 @@ class TTSEngine:
             self._speaker,
         )
 
+    def unload(self) -> bool:
+        """Solta os pesos do XTTS (CPU ou GPU). Volta a carregar na próxima fala.
+        Devolve True se havia modelo carregado."""
+        with self._lock:
+            if not self._loaded:
+                return False
+            device = self._device
+            self._tts = None
+            self._latents = None
+            self._latents_key = None
+            self._loaded = False
+            self._int8 = False
+        import gc
+        gc.collect()
+        if device == "cuda":
+            try:
+                import torch
+                torch.cuda.empty_cache()
+            except Exception:  # noqa: BLE001
+                pass
+        log.info("TTS: modelo descarregado")
+        return True
+
     def _clone_latents(self, sample: Path) -> tuple:
         """Latentes da voz de referência — calculados 1x e reusados (antes eram
         recalculados a cada fala, ~0,5 s jogados fora por frase)."""

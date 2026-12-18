@@ -51,4 +51,16 @@ class LocalCommandsTest {
         listOf("qual a capital da França?", "abra o spotify", "como está o PC?", "conte uma piada sobre timers")
             .forEach { assertNull(it, on(it)) }
     }
+
+    @Test fun modes() {
+        assertEquals(LocalCommand.SetMode("gaming"), on("modo jogo"))
+        assertEquals(LocalCommand.SetMode("gaming"), on("JARVIS, modo gamer"))
+        assertEquals(LocalCommand.SetMode("developer"), on("Jarvis modo desenvolvedor"))
+        assertEquals(LocalCommand.SetMode("developer"), on("ativar o modo de programação"))
+        assertEquals(LocalCommand.SetMode("normal"), on("entrar no modo normal"))
+        assertEquals(LocalCommand.SetMode("standby"), off("modo standby"))
+        assertEquals(LocalCommand.SetMode("research"), on("mude para o modo pesquisa"))
+        assertNull(on("modo avião"))
+        assertNull(on("qual o modo de preparo do bolo"))
+    }
 }

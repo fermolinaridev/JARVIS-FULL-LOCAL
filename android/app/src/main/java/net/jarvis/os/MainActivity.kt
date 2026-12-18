@@ -3,7 +3,10 @@ package net.jarvis.os
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
@@ -87,6 +90,22 @@ class MainActivity : Activity() {
         controller.start()
         handleIntent(intent)
         watchNetwork()
+        registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }
+
+    /** Bateria por evento nativo do Android (sem polling). */
+    private val battery = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+            val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            deliver("battery", JSONObject()
+                .put("percent", if (level >= 0) level * 100 / scale else JSONObject.NULL)
+                .put("charging", status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
+                .put("plugged", i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+                .put("temp_c", if (temp != Int.MIN_VALUE) temp / 10.0 else JSONObject.NULL))
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -131,6 +150,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         netCallback?.let { runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
+        runCatching { unregisterReceiver(battery) }
         listener.stop()
         controller.shutdown()
         web.destroy()
@@ -218,6 +238,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun localNotes(): String = controller.localNotes().toString()
         @JavascriptInterface fun voiceLibrary(): String = controller.voiceLibrary().toString()
         @JavascriptInterface fun deleteNote(index: Int) = controller.deleteNote(index)
+        @JavascriptInterface fun setMode(mode: String) {
+            if (mode in setOf("normal", "standby", "developer", "gaming", "research")) controller.setMode(mode)
+        }
+        @JavascriptInterface fun refreshHome() = controller.refreshHome()
 
         /** Modo ambiente: brilho baixo (noite: mínimo). Fora dele, volta ao brilho do sistema. */
         @JavascriptInterface fun setAmbient(on: Boolean, night: Boolean) = runOnUiThread {

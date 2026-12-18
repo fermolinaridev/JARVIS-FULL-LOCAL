@@ -222,6 +222,31 @@ class LinkClient(transports: List<Transport>, val pin: String, @Volatile var tok
         return if (r.status == 200 && r.contentType.startsWith("audio/")) r.body else null
     }
 
+    /** Troca o modo operacional. Idempotente pelo request_id (repetir não reaplica). */
+    fun setMode(mode: String, requestId: String = newRequestId()): JSONObject {
+        val payload = JSONObject().put("request_id", requestId).put("mode", mode)
+        val r = try {
+            request("POST", "/api/v1/modes/set", payload, retrySafe = false, readTimeoutMs = 30_000)
+        } catch (_: TransportUnknown) {
+            request("POST", "/api/v1/modes/set", payload, retrySafe = false, readTimeoutMs = 30_000) // mesmo id: o Core deduplica
+        }
+        if (r.status != 200) throw IOException(describe(r))
+        return r.json ?: throw IOException(describe(r))
+    }
+
+    fun getJson(path: String, timeoutMs: Int = 4000): JSONObject? {
+        val r = request("GET", path, timeoutMs = timeoutMs)
+        return if (r.status == 200) r.json else null
+    }
+
+    /** Manda notas pendentes; devolve os ids que o Core confirmou. */
+    fun syncNotes(notes: org.json.JSONArray): List<String> {
+        val r = request("POST", "/api/v1/notes/sync", JSONObject().put("notes", notes))
+        if (r.status != 200) throw IOException(describe(r))
+        val acc = r.json?.optJSONArray("accepted") ?: return emptyList()
+        return (0 until acc.length()).map { acc.getString(it) }
+    }
+
     fun unpair() {
         runCatching { request("POST", "/api/v1/devices/revoke", JSONObject(), retrySafe = false) }
         token = null

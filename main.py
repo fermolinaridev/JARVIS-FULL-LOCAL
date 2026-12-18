@@ -9,6 +9,7 @@ Arquitetura:
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -39,6 +40,7 @@ from config import (
     WINDOW_HEIGHT,
     WINDOW_WIDTH,
 )
+from link.server import ApiError, LinkService
 from memory import Memory
 from notes import NotesStore
 import tools
@@ -188,17 +190,66 @@ def _collect_stats() -> dict[str, Any]:
     }
 
 
+_TURNS_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def _turn_running():
+    """Marca um turno em andamento (HUD ou JARVIS Link): pausa a coleta pesada de processos."""
+    global _TURNS_RUNNING
+    with _TURNS_LOCK:
+        _TURNS_RUNNING += 1
+    try:
+        yield
+    finally:
+        with _TURNS_LOCK:
+            _TURNS_RUNNING -= 1
+
+
 def process_turn(text: str) -> None:
     """Roda em background; despeja eventos no bus."""
-    global _TURNS_RUNNING
-    _TURNS_RUNNING += 1
-    try:
-        for ev in BRAIN.think(text):
-            BUS.publish(ev)
-    except Exception as e:
-        BUS.publish({"type": "error", "message": f"falha: {e}"})
-    finally:
-        _TURNS_RUNNING -= 1
+    with _turn_running():
+        try:
+            for ev in BRAIN.think(text):
+                BUS.publish(ev)
+        except Exception as e:
+            BUS.publish({"type": "error", "message": f"falha: {e}"})
+
+
+# --- JARVIS Link ---------------------------------------------------------
+
+class _CoreAdapter:
+    """O que o JARVIS Link enxerga do Core. O Link não importa main.py."""
+
+    model = MODEL_NAME
+
+    def __init__(self) -> None:
+        self._health: dict[str, Any] = {"t": 0.0, "v": (False, "não verificado")}
+
+    def new_brain(self) -> Brain:
+        return Brain(MEMORY.session())  # conversa própria, mesmos fatos
+
+    def turn(self):
+        return _turn_running()
+
+    def llm_health(self) -> tuple[bool, str]:
+        if time.monotonic() - self._health["t"] > 10:
+            self._health.update(t=time.monotonic(), v=BRAIN.health_check())
+        return self._health["v"]
+
+    def stats(self) -> dict[str, Any]:
+        return _collect_stats()
+
+    def tts_status(self) -> dict[str, Any] | None:
+        return tts_engine.ENGINE.status if tts_engine else None
+
+    def synthesize(self, text: str, language: str) -> bytes:
+        if tts_engine is None:
+            raise RuntimeError("TTS local indisponível")
+        return tts_engine.synthesize(text, language=language)
+
+
+LINK = LinkService(_CoreAdapter(), notify_desktop=BUS.publish)
 
 
 # --- Handler HTTP --------------------------------------------------------
@@ -382,6 +433,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/stats":
             self._send_json(200, _collect_stats())
             return
+        if url.path == "/api/link/status":
+            self._send_json(200, LINK.status())
+            return
         if url.path == "/api/tts/status":
             self._send_json(
                 200,
@@ -402,6 +456,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not all(isinstance(payload.get(k, ""), str) for k in ("text", "language", "id", "command")):
             self._send_json(400, {"ok": False, "error": "campo com tipo inválido"})
+            return
+
+        if url.path == "/api/link/pair":
+            try:
+                self._send_json(200, {"ok": True, **LINK.start_pairing()})
+            except ApiError as e:
+                self._send_json(e.status, {"ok": False, "error": e.message})
+            return
+
+        if url.path == "/api/link/revoke":
+            if not LINK.enabled:
+                self._send_json(409, {"ok": False, "error": "JARVIS Link desligado"})
+                return
+            ok = LINK.revoke(payload.get("id", ""))
+            self._send_json(200 if ok else 404, {"ok": ok})
             return
 
         if url.path == "/api/confirm":
@@ -628,6 +697,11 @@ def main() -> int:
         threading.Thread(target=_prewarm_tts, daemon=True, name="TTSPrewarm").start()
     threading.Thread(target=_prewarm_llm, daemon=True, name="LLMPrewarm").start()
 
+    try:
+        LINK.start()  # desligado por padrão; JARVIS_LINK=usb ou lan
+    except Exception as e:  # noqa: BLE001 — o HUD desktop sobe mesmo se o Link falhar
+        print(f"[{ASSISTANT_NAME}] JARVIS Link não iniciou: {e}")
+
     url = f"http://127.0.0.1:{port}/"
     print(f"[{ASSISTANT_NAME}] servidor iniciado em {url}")
 
@@ -659,6 +733,7 @@ def main() -> int:
     finally:
         if clap_listener:
             clap_listener.stop()
+        LINK.stop()
         server.shutdown()
     return 0
 

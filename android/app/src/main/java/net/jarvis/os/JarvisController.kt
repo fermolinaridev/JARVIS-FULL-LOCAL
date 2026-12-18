@@ -1,0 +1,256 @@
+package net.jarvis.os
+
+import android.content.Context
+import android.os.Build
+import net.jarvis.os.link.CredentialStore
+import net.jarvis.os.link.EventStream
+import net.jarvis.os.link.LinkClient
+import net.jarvis.os.link.LinkState
+import net.jarvis.os.link.NeedsUserConfirmation
+import net.jarvis.os.link.Pairing
+import net.jarvis.os.link.PairingOffer
+import net.jarvis.os.link.PairingUri
+import net.jarvis.os.link.PinnedTls
+import net.jarvis.os.link.Unreachable
+import net.jarvis.os.link.newRequestId
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * Cola entre o Link e a interface. A interface (WebView) só recebe eventos e
+ * estado: token, pin completo e endereços nunca saem daqui.
+ */
+class JarvisController(context: Context, private val emit: (String, JSONObject) -> Unit) {
+    private val store = CredentialStore(context)
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "jarvis-io").apply { isDaemon = true } }
+    private val speaker = Speaker(context.cacheDir) { speaking -> emit("speaking", JSONObject().put("on", speaking)) }
+
+    @Volatile private var pairing: Pairing? = null
+    @Volatile private var client: LinkClient? = null
+    @Volatile private var events: EventStream? = null
+    @Volatile private var pendingOffer: PairingOffer? = null
+    @Volatile private var activeRequest: String? = null
+    @Volatile var voiceEnabled = true
+
+    private val deviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(60)
+
+    fun start() {
+        val p = store.load()
+        if (p == null) {
+            emit("needs_pairing", JSONObject())
+            return
+        }
+        connect(p)
+    }
+
+    fun shutdown() {
+        events?.stop()
+        speaker.stop()
+        io.shutdownNow()
+    }
+
+    /** Rede mudou ou o app voltou à frente: tenta de novo já. */
+    fun nudge() {
+        events?.nudge()
+        if (client != null) io.execute { refresh() }
+    }
+
+    private fun connect(p: Pairing) {
+        events?.stop()
+        pairing = p
+        val c = LinkClient(p.transports(), p.pin, p.token)
+        c.onStateChanged = { s, t -> emitLink(s, t) }
+        client = c
+        speaker.client = c
+        val es = EventStream(
+            c,
+            onEvent = ::onEvent,
+            onAuthLost = { emitLink(LinkState.AUTH_REQUIRED, null) },
+            onDown = { if (c.state != LinkState.AUTH_REQUIRED) emitLink(LinkState.RECONNECTING, null) },
+        )
+        events = es
+        io.execute {
+            refresh()
+            es.start()
+        }
+    }
+
+    private fun emitLink(s: LinkState, transport: String?) {
+        emit("link", JSONObject().put("state", s.name).put("transport", transport ?: JSONObject.NULL))
+    }
+
+    private fun refresh() {
+        val c = client ?: return
+        try {
+            val st = c.refreshState()
+            if (c.state == LinkState.AUTH_REQUIRED) {
+                emitLink(LinkState.AUTH_REQUIRED, null)
+                return
+            }
+            val llm = st.optJSONObject("llm")
+            val tts = st.optJSONObject("tts")
+            emit(
+                "state",
+                JSONObject()
+                    .put("device", st.optJSONObject("device")?.optString("name") ?: deviceName)
+                    .put("busy", st.optJSONObject("assistant")?.optBoolean("busy") ?: false)
+                    .put("llm_ok", llm?.optBoolean("ok") ?: false)
+                    .put("model", llm?.optString("model") ?: "")
+                    .put("tts_ok", tts != null && tts.isNull("error"))
+                    .put("core", PinnedTls.shortFingerprint(c.pin)),
+            )
+        } catch (_: Unreachable) {
+            // estado OFFLINE já emitido pelo cliente
+        } catch (e: Exception) {
+            emit("error", JSONObject().put("message", e.message ?: "falha ao ler o estado"))
+        }
+    }
+
+    private fun onEvent(ev: JSONObject) {
+        val type = ev.optString("type")
+        val payload = ev.optJSONObject("payload") ?: JSONObject()
+        when (type) {
+            "sync.required" -> io.execute { refresh() }
+            "assistant.response.completed" -> {
+                activeRequest = null
+                if (voiceEnabled) speaker.speak(payload.optString("text"))
+            }
+            "assistant.cancelled", "assistant.error" -> activeRequest = null
+        }
+        emit("event", JSONObject().put("type", type).put("payload", payload))
+    }
+
+    // -- ações vindas da interface
+
+    fun send(text: String) {
+        val t = text.trim().take(2000)
+        val c = client ?: return
+        if (t.isEmpty()) return
+        speaker.stop()
+        val rid = newRequestId()
+        activeRequest = rid
+        io.execute {
+            try {
+                val r = c.sendMessage(t, rid)
+                if (r.status !in 200..299) {
+                    activeRequest = null
+                    emit("error", JSONObject().put("message", LinkClient.describe(r)))
+                }
+            } catch (e: Exception) {
+                activeRequest = null
+                emit("error", JSONObject().put("message", "sem conexão com o Core"))
+            }
+        }
+    }
+
+    fun cancel() {
+        speaker.stop()
+        val rid = activeRequest ?: return
+        io.execute { runCatching { client?.cancel(rid) } }
+    }
+
+    fun stopSpeaking() = speaker.stop()
+
+    fun action(id: String, paramsJson: String) {
+        val c = client ?: return
+        val params = runCatching { JSONObject(paramsJson) }.getOrElse { JSONObject() }
+        io.execute {
+            try {
+                val r = c.executeAction(id, params)
+                emit("action", JSONObject().put("action", id).put("ok", r.optBoolean("ok", false)))
+            } catch (e: NeedsUserConfirmation) {
+                emit("action", JSONObject().put("action", id).put("ok", false).put("message", e.message))
+            } catch (e: Exception) {
+                emit("action", JSONObject().put("action", id).put("ok", false).put("message", "sem conexão com o Core"))
+            }
+        }
+    }
+
+    // -- pareamento
+
+    /** Link `jarvis-link://pair?...` (QR ou adb). Só pareia depois da confirmação do usuário. */
+    fun offerFromUri(text: String) {
+        val offer = PairingUri.parse(text)
+        if (offer == null) {
+            emit("pair_error", JSONObject().put("message", "link de pareamento inválido"))
+            return
+        }
+        pendingOffer = offer
+        emitConfirm(offer, "link")
+    }
+
+    /** Código digitado: lê o certificado pelo USB para o usuário comparar com o HUD. */
+    fun offerFromCode(code: String) {
+        val c = code.filter { it.isDigit() }
+        if (!PairingUri.isCode(c)) {
+            emit("pair_error", JSONObject().put("message", "o código tem 8 dígitos"))
+            return
+        }
+        io.execute {
+            try {
+                val port = pairing?.usbPort ?: 8775
+                val pin = PinnedTls.probeFingerprint("127.0.0.1", port)
+                val offer = PairingOffer(pin, c, port, null, emptyList())
+                pendingOffer = offer
+                emitConfirm(offer, "usb")
+            } catch (e: Exception) {
+                emit("pair_error", JSONObject().put("message", "Core não encontrado pelo USB (cabo, depuração USB e JARVIS_LINK=usb)"))
+            }
+        }
+    }
+
+    private fun emitConfirm(o: PairingOffer, source: String) {
+        emit(
+            "pair_confirm",
+            JSONObject()
+                .put("fingerprint", PinnedTls.shortFingerprint(o.pin))
+                .put("source", source)
+                .put("wifi", o.lanPort != null && o.lanHosts.isNotEmpty())
+                .put("replacing", pairing != null),
+        )
+    }
+
+    fun confirmPairing(accept: Boolean) {
+        val o = pendingOffer
+        pendingOffer = null
+        if (!accept || o == null) {
+            emit("pair_cancelled", JSONObject())
+            return
+        }
+        io.execute {
+            try {
+                val transports = Pairing("", "", o.pin, o.usbPort, o.lanPort, o.lanHosts, "").transports()
+                val c = LinkClient(transports, o.pin, null)
+                val data = c.pair(o.code, deviceName)
+                val p = Pairing(
+                    deviceId = data.optString("device_id"),
+                    token = data.getString("token"),
+                    pin = o.pin,
+                    usbPort = o.usbPort,
+                    lanPort = o.lanPort,
+                    lanHosts = o.lanHosts,
+                    coreId = data.optString("core_id"),
+                )
+                store.save(p)
+                emit("paired", JSONObject().put("device", deviceName))
+                connect(p)
+            } catch (e: Exception) {
+                emit("pair_error", JSONObject().put("message", e.message ?: "falha no pareamento"))
+            }
+        }
+    }
+
+    fun unpair() {
+        val c = client
+        events?.stop()
+        events = null
+        client = null
+        pairing = null
+        speaker.client = null
+        io.execute {
+            runCatching { c?.unpair() }
+            store.clear()
+            emit("needs_pairing", JSONObject())
+        }
+    }
+}

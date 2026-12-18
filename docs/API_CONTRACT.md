@@ -1,0 +1,167 @@
+# JARVIS Link — contrato da API v1
+
+Implementação: `link/server.py`. Cliente de referência: `tests/link_client.py`.
+Testes: `tests/test_link.py`. Estado: **implementado no Core e no app Android** (`android/app/src/main/java/net/jarvis/os/link/`).
+
+## Transporte
+
+| Listener | Endereço | Quando |
+|---|---|---|
+| USB | `https://127.0.0.1:8775` no PC; no celular, o mesmo endereço via `adb reverse tcp:8775 tcp:8775` | `JARVIS_LINK=usb` ou `lan` |
+| Wi-Fi | `https://<ip-privado-do-pc>:8776` | só `JARVIS_LINK=lan`; aceita apenas IPs privados (RFC 1918, loopback, 100.64/10) |
+
+- Portas configuráveis (`JARVIS_LINK_USB_PORT`, `JARVIS_LINK_LAN_PORT`). Escolhidas fora das do PhoneBox (8765/8766).
+- TLS 1.2+ com certificado autoassinado ECDSA P-256. O cliente confere o **SHA-256 do certificado (DER)**
+  antes de enviar qualquer coisa; não há validação por CA nem por nome.
+- HTTP/1.1 com keep-alive. REST para pedidos, SSE para eventos. Sem WebSocket (nenhuma necessidade bidirecional contínua ainda).
+- O HUD desktop **não** usa esta API: continua em `http://127.0.0.1:<porta>/api/*` (ver `main.py`).
+
+## Autenticação
+
+- `Authorization: Bearer <token>` em todas as rotas, exceto `GET /health` e `POST /devices/pair`.
+- Token de 256 bits, gerado no pareamento, guardado no Core só como SHA-256. Revogável.
+- Pedidos com `Origin` ou `Sec-Fetch-Site` são recusados (403 `browser_forbidden`): só o app nativo fala com o Link.
+- Escopos por dispositivo: `assistant`, `actions`, `telemetry` (padrão: os três).
+
+## Erros
+
+Corpo de erro: `{"ok": false, "error": {"code": "...", "message": "..."}}`.
+
+| HTTP | code | Significado |
+|---|---|---|
+| 400 | `bad_json`, `bad_field`, `bad_request_id`, `bad_params`, `bad_length` | Pedido malformado |
+| 401 | `unauthorized` | Token ausente, inválido ou revogado → estado `AUTH_REQUIRED` |
+| 403 | `forbidden_scope`, `browser_forbidden`, `pairing_refused` | Sem permissão |
+| 404 | `not_found`, `unknown_action`, `unknown_request` | |
+| 409 | `assistant_busy`, `request_id_reused`, `core_restarted`, `link_off` | Conflito de estado |
+| 413 | `too_large` | Corpo > 16 KiB |
+| 415 | `bad_content_type` | Corpo sem `application/json` |
+| 429 | `rate_limited` | 10 req/s por dispositivo (rajada 40); falhas de auth: 10 e depois 1 a cada 5 s por IP |
+| 503 | `tts_unavailable` | Voz indisponível |
+
+## Idempotência
+
+- `request_id`: 8–64 caracteres `[A-Za-z0-9_-]`, gerado pelo cliente, **obrigatório** em `assistant/message` e `actions/execute`.
+- O Core guarda os últimos 256 por dispositivo, **em memória**. Repetir o id devolve o registro (`duplicate: true`)
+  sem executar de novo; o mesmo id com outro conteúdo é `409 request_id_reused`.
+- `core_epoch` identifica a execução do Core. `actions/execute` exige o epoch atual; se o Core reiniciou, `409 core_restarted`.
+- **Regra do cliente:** um POST que falhou depois de enviado tem resultado desconhecido. Não reenviar às cegas:
+  consultar `*/status?request_id=`. Se o registro existe, usar o resultado. Se não existe e o epoch é o mesmo,
+  repetir com o **mesmo** id é seguro. Se o epoch mudou, perguntar ao usuário.
+
+## Rotas
+
+### Conectividade
+
+`GET /api/v1/health` — público.
+```json
+{"ok": true, "service": "jarvis-core", "api": "v1", "core_id": "9c799ce0e527a7b6", "core_epoch": "eca2f13b", "time": 1797546230.7}
+```
+
+`POST /api/v1/devices/pair` — público, limitado por IP. Corpo `{"code": "12345678", "name": "Galaxy A20"}`.
+Resposta `{"ok": true, "device_id": "dev_…", "token": "…", "scopes": [...], "core_id": "…", "core_epoch": "…"}`.
+O código vem do HUD (botão LINK): 8 dígitos, 2 minutos, uso único, morre após 5 erros.
+O HUD também mostra `jarvis-link://pair?v=1&fp=<sha256>&code=<código>&usb=8775[&lan=8776&hosts=ip1,ip2]` para virar QR.
+
+`POST /api/v1/devices/revoke` — o próprio dispositivo se desvincula. Corpo `{}`.
+
+`GET /api/v1/capabilities` — o que este Core oferece agora: `features` (booleans), `actions` (catálogo, se tiver o escopo), `limits`.
+
+`GET /api/v1/state` — snapshot para reconstruir a interface após reconectar:
+```json
+{"ok": true, "api": "v1", "core_epoch": "…", "time": 0, "last_event_id": "eca2f13b-7",
+ "device": {"id": "…", "name": "…", "scopes": [...], "last_seen": 0, "last_transport": "usb"},
+ "transport": "usb", "assistant": {"busy": false, "request_id": null},
+ "llm": {"ok": true, "model": "qwen3:4b-instruct-2507-q4_K_M", "detail": "…"},
+ "tts": {"loaded": true, "device": "cpu", "device_requested": "cpu", "error": null}, "mode": null}
+```
+
+`GET /api/v1/events` — SSE (ver abaixo). Header `Last-Event-ID` ou `?last_event_id=` para retomar.
+
+### Assistente (escopo `assistant`)
+
+`POST /api/v1/assistant/message` — `{"request_id": "…", "text": "…"}` (até 2000 caracteres). `202` com o registro.
+O andamento chega por eventos. Um turno por dispositivo (`409 assistant_busy`). Cada dispositivo tem conversa própria;
+os fatos lembrados (`remember`) são compartilhados.
+
+`POST /api/v1/assistant/cancel` — `{"request_id": "…"}`. Interrompe na próxima etapa; o histórico fica coerente.
+
+`GET /api/v1/assistant/status[?request_id=…]` — registro (`status`: `accepted|running|completed|failed|cancelled`,
+`result.text`) ou `{"busy", "request_id"}`.
+
+`POST /api/v1/assistant/speech` — `{"text": "…", "language": "pt"}` (até 600 caracteres) → `audio/wav` com a voz
+atual do Core (XTTS-v2, a mesma do HUD). O app pede frase a frase e toca em ordem.
+
+`POST /api/v1/assistant/audio` (envio de áudio para STT) — **não existe ainda** (`features.assistant_audio_upload=false`).
+
+### Telemetria (escopo `telemetry`)
+
+`GET /api/v1/telemetry/system[?processes=1]` — coleta compartilhada, no máximo 1 vez por segundo para todos os clientes.
+Métrica indisponível é `null` e aparece em `unavailable`; nunca 0. GPU e FPS: fases 5 e 6.
+
+### Ações (escopo `actions`)
+
+`POST /api/v1/actions/execute` — `{"request_id", "action", "params", "core_epoch"}`. Só IDs do catálogo:
+
+| action | params |
+|---|---|
+| `media.play_pause`, `media.next`, `media.previous`, `media.stop`, `volume.mute` | nenhum |
+| `volume.up`, `volume.down` | `steps` 1–20 (4) |
+| `volume.set` | `percent` 0–100 |
+| `app.open` | `name` ∈ bloco de notas, calculadora, explorador, navegador/edge, chrome, firefox, spotify, paint |
+
+`GET /api/v1/actions/status?request_id=…` — registro, ou `404 {"status": "unknown", "core_epoch"}`.
+
+`POST /api/v1/actions/confirm` — **reservado**: nenhuma ação do catálogo é crítica hoje. Ações de energia (fase 5)
+vão exigir confirmação explícita vinculada ao `request_id`.
+
+### Previstas, não implementadas
+
+`/modes`, `/modes/set`, `/dashboard/config`, `/telemetry/gpu|game|processes|subscriptions`, `/development/*`, `/sync*`.
+Aparecem em `capabilities.features` como `false` até existirem.
+
+## Eventos (SSE)
+
+Cada mensagem SSE tem `id:`, `event:` (o tipo) e `data:` com o envelope:
+```json
+{"v": 1, "id": "eca2f13b-12", "type": "assistant.response.delta", "ts": 1797546235.1,
+ "device_id": "dev_…", "session_id": null, "request_id": "rq_…", "payload": {"text": "São 19h24"}}
+```
+
+- **Um canal por dispositivo.** Nada é transmitido a todos; um dispositivo nunca vê a conversa de outro.
+- Buffer dos últimos 512 eventos. Retomada com `Last-Event-ID`. Se o id é de outra execução do Core ou já saiu
+  do buffer, o primeiro evento é `sync.required` → buscar `GET /state`.
+- Um stream novo do mesmo dispositivo fecha o anterior (failover USB↔Wi-Fi sem stream duplicado).
+- Comentário `: ping` a cada 15 s sem eventos; `retry: 3000`.
+
+| Tipo | payload |
+|---|---|
+| `assistant.thinking` | `{}` |
+| `assistant.tool` | `{name}` (sem argumentos: podem ser privados) |
+| `assistant.tool.completed` | `{name, ok}` |
+| `assistant.response.delta` | `{text}` (pedaços de ~80 ms) |
+| `assistant.response.completed` | `{text}` |
+| `assistant.cancelled` | `{}` |
+| `assistant.error` | `{message}` |
+| `action.completed` / `action.failed` | `{action, ok}` |
+| `sync.required` | `{reason, core_epoch}` (sem id) |
+
+Previstos para fases seguintes: `core.ready`, `core.unavailable`, `telemetry.*`, `game.*`, `mode.changed`,
+`dashboard.updated`, `development.*`, `media.updated`, `notification.created`. `assistant.listening` é estado local do app.
+`connection.changed` também é local: só o celular sabe qual transporte está ativo.
+
+## Sequência de reconexão (cliente)
+
+1. Conectar pelo transporte de maior prioridade disponível (USB → Wi-Fi), conferindo o pin.
+2. `GET /state` (autentica e dá o snapshot e o `core_epoch`).
+3. Abrir `/events` com o último id recebido; em `sync.required`, voltar ao passo 2.
+4. Enviar pendências locais (fase 7: `/sync`).
+5. Atualizar widgets e mostrar o transporte ativo.
+
+Tentativas com backoff exponencial (1 s → 60 s) e jitter; pausar com a tela apagada.
+
+## Compatibilidade
+
+- `/api/v1` é versionado: mudanças incompatíveis vão para `/api/v2`; campos novos podem aparecer a qualquer momento
+  (clientes devem ignorar o que não conhecem).
+- A API do HUD (`/api/send_message`, `/api/tts`, `/api/events`…) não muda e não é acessível pelo Link.

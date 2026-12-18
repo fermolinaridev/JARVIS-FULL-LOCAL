@@ -470,6 +470,78 @@ confirmApprove.addEventListener('click', (e) => {
 });
 $('confirm-deny').addEventListener('click', () => answerConfirm(false));
 
+// ───── JARVIS Link: pareamento e dispositivos ─────
+const linkOverlay = $('link-overlay');
+let linkTimer = null;
+
+function fmtSeen(ts) {
+  if (!ts) return 'nunca conectado';
+  const s = Math.round(Date.now() / 1000 - ts);
+  return s < 90 ? 'agora há pouco' : s < 5400 ? `há ${Math.round(s / 60)} min` : new Date(ts * 1000).toLocaleString('pt-BR');
+}
+
+async function refreshLink() {
+  let st;
+  try { st = await (await fetch('/api/link/status')).json(); } catch (e) { st = { error: String(e) }; }
+  const summary = $('link-summary');
+  const list = $('link-devices');
+  list.replaceChildren();
+  $('link-pair').disabled = !st.enabled;
+  if (!st.enabled) {
+    summary.textContent = st.error || 'Desligado. Inicie o JARVIS com JARVIS_LINK=usb (ou lan, para Wi-Fi).';
+    return;
+  }
+  const ls = Object.entries(st.listeners || {}).map(([t, l]) =>
+    `${t.toUpperCase()} ${l.listening ? ':' + l.port : 'falhou: ' + l.error}`).join(' · ');
+  const adb = st.adb?.enabled === false ? 'adb desligado'
+    : st.adb?.error ? `adb: ${st.adb.error}`
+    : st.adb?.selected ? `celular ${st.adb.selected}, túnel ${st.adb.reverse}` : `adb: ${st.adb?.reason || 'aguardando'}`;
+  summary.textContent = `${ls} · ${adb}`;
+  for (const d of st.devices || []) {
+    const li = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = `${d.name} — ${d.scopes.join(', ')} — ${fmtSeen(d.last_seen)}${d.last_transport ? ' via ' + d.last_transport : ''}`;
+    const btn = document.createElement('button');
+    btn.textContent = 'Revogar';
+    btn.addEventListener('click', async () => {
+      if (!confirm(`Revogar ${d.name}? Ele precisará parear de novo.`)) return;
+      await fetch('/api/link/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: d.id }) });
+      refreshLink();
+    });
+    li.append(label, btn);
+    list.append(li);
+  }
+  if (!list.children.length) list.textContent = 'nenhum';
+}
+
+async function startPairing() {
+  const res = await fetch('/api/link/pair', { method: 'POST' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { appendError(data.error || `HTTP ${res.status}`); return; }
+  $('link-pairing').hidden = false;
+  $('link-code').textContent = data.code.replace(/(\d{4})(\d{4})/, '$1 $2');
+  $('link-uri').textContent = data.uri;
+  $('link-fp').textContent = data.fingerprint.slice(0, 16).replace(/(..)/g, '$1:').slice(0, -1);
+  const deadline = Date.now() + data.expires_in * 1000;
+  clearInterval(linkTimer);
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    $('link-expires').textContent = left;
+    if (!left) { clearInterval(linkTimer); $('link-pairing').hidden = true; }
+  };
+  tick();
+  linkTimer = setInterval(tick, 500);
+}
+
+$('link-toggle').addEventListener('click', () => { linkOverlay.classList.remove('hidden'); refreshLink(); });
+$('link-close').addEventListener('click', () => {
+  linkOverlay.classList.add('hidden');
+  $('link-pairing').hidden = true;
+  clearInterval(linkTimer);
+});
+$('link-pair').addEventListener('click', startPairing);
+
 // ───── handler de eventos SSE ─────
 let lastToolDiv = null;
 
@@ -487,6 +559,10 @@ function handleEvent(ev) {
       break;
     case 'confirm_closed':
       closeConfirm(ev.id);
+      break;
+    case 'link_paired':
+      pushSysLog(`LINK: ${ev.device?.name || 'dispositivo'} pareado`, 'tool');
+      if (!linkOverlay.classList.contains('hidden')) refreshLink();
       break;
     case 'assistant_start':
       setState('thinking', 'gerando resposta');

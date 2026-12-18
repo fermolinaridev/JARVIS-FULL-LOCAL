@@ -32,6 +32,7 @@
     <div class="topbar-actions">
       <button class="hud-btn" id="mic-toggle" title="Ligar/desligar microfone (Ctrl+M)">MIC</button>
       <button class="hud-btn active" id="tts-toggle" title="Ligar/desligar voz do JARVIS (Ctrl+T)">TTS</button>
+      <button class="hud-btn" id="link-toggle" title="JARVIS Link: parear e gerenciar dispositivos">LINK</button>
       <button class="hud-btn" id="chat-toggle" title="Mostrar/ocultar console de chat">CHAT</button>
       <span id="clock">--:--:--</span>
     </div>
@@ -243,6 +244,26 @@
     <div class="confirm-actions">
       <button id="confirm-deny">Recusar</button>
       <button id="confirm-approve">Executar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── JARVIS LINK ── -->
+<div id="link-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="link-title">
+  <div class="confirm-box link-box">
+    <div class="chat-title" id="link-title">JARVIS LINK</div>
+    <p id="link-summary" class="confirm-hint"></p>
+    <div id="link-pairing" hidden>
+      <p class="confirm-hint">No celular, digite o código ou leia o endereço de pareamento:</p>
+      <div id="link-code"></div>
+      <pre id="link-uri"></pre>
+      <p class="confirm-hint">Confira a impressão digital: <span id="link-fp"></span> · expira em <span id="link-expires"></span> s</p>
+    </div>
+    <div class="card-title">Dispositivos pareados</div>
+    <ul id="link-devices"></ul>
+    <div class="confirm-actions">
+      <button id="link-close">Fechar</button>
+      <button id="link-pair">Parear novo dispositivo</button>
     </div>
   </div>
 </div>

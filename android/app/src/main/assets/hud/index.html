@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>J.A.R.V.I.S.</title>
+<style>
+  /* Paleta do HUD desktop (frontend/style.css), em hex para WebViews antigas. */
+  :root {
+    --gold: #f0a830; --gold-dim: #a8701c; --gold-glow: #ffd27a; --gold-deep: #6a4410;
+    --bg: #06080f; --bg2: #0b0e1a;
+    --panel-bg: rgba(255,180,50,0.04); --panel-bd: rgba(255,180,50,0.18);
+    --text: #e3b66a; --text-dim: #9a7a48; --text-bright: #ffe0a0;
+    --danger: #f0584a; --user: #f4efe2; --ok: #7fd18b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: 'Share Tech Mono', 'Roboto Mono', monospace; overflow: hidden; user-select: none; }
+  body { display: flex; flex-direction: column;
+    background: radial-gradient(ellipse at 50% 30%, #121a30 0%, var(--bg) 60%); }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }
+  .brand { letter-spacing: 4px; font-size: 15px; color: var(--gold); }
+  .chip { font-size: 12px; letter-spacing: 1px; padding: 4px 10px; border-radius: 12px;
+    border: 1px solid var(--panel-bd); color: var(--text-dim); }
+  .chip.ok { color: var(--ok); border-color: rgba(127,209,139,0.4); }
+  .chip.warn { color: var(--gold); border-color: var(--gold-dim); }
+  .chip.bad { color: var(--danger); border-color: rgba(240,88,74,0.5); }
+
+  #clock { text-align: center; font-size: 54px; color: var(--text-bright); letter-spacing: 2px; margin-top: 4px; }
+  #date { text-align: center; font-size: 13px; color: var(--text-dim); letter-spacing: 2px; }
+
+  /* Reator */
+  #reactor-wrap { display: flex; justify-content: center; padding: 18px 0 8px; }
+  #reactor { position: relative; width: 170px; height: 170px; }
+  .ring { position: absolute; border-radius: 50%; border: 2px solid var(--gold-dim); inset: 0; }
+  .ring.r2 { inset: 18px; border-color: var(--gold-deep); border-style: dashed; animation: spin 18s linear infinite; }
+  .ring.r3 { inset: 36px; border: 3px solid var(--gold); box-shadow: 0 0 18px rgba(240,168,48,0.35); }
+  .core { position: absolute; inset: 62px; border-radius: 50%;
+    background: radial-gradient(circle, var(--gold-glow) 0%, var(--gold) 55%, rgba(240,168,48,0) 75%);
+    animation: breathe 4s ease-in-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes breathe { 0%,100% { opacity: .65; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.04); } }
+  @keyframes fast { 0%,100% { opacity: .7; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.1); } }
+  #reactor.thinking .ring.r2 { animation-duration: 2.5s; border-color: var(--gold); }
+  #reactor.thinking .core { animation: fast 1s ease-in-out infinite; }
+  #reactor.speaking .core { animation: fast .45s ease-in-out infinite; }
+  #reactor.speaking .ring.r3 { box-shadow: 0 0 34px rgba(255,210,122,0.6); }
+  #reactor.offline { filter: grayscale(.85) brightness(.6); }
+  #reactor.error .ring.r3 { border-color: var(--danger); box-shadow: 0 0 22px rgba(240,88,74,0.5); }
+  #status { text-align: center; font-size: 13px; letter-spacing: 3px; color: var(--text-dim); min-height: 18px; }
+
+  #log { flex: 1; overflow-y: auto; padding: 10px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 92%; padding: 9px 12px; border-radius: 10px; font-size: 15px; line-height: 1.35;
+    border: 1px solid var(--panel-bd); background: var(--panel-bg); white-space: pre-wrap; word-break: break-word; user-select: text; }
+  .msg.user { align-self: flex-end; color: var(--user); border-color: rgba(244,239,226,0.18); }
+  .msg.jarvis { align-self: flex-start; color: var(--text-bright); }
+  .msg.note { align-self: center; font-size: 12px; color: var(--text-dim); border: none; background: none; padding: 2px; }
+
+  #quick { display: flex; justify-content: space-around; padding: 6px 10px; }
+  .q { width: 52px; height: 42px; border-radius: 10px; border: 1px solid var(--panel-bd); background: var(--panel-bg);
+    color: var(--gold); font-size: 18px; font-family: inherit; }
+  .q:active, button:active { background: rgba(255,180,50,0.15); }
+
+  #bar { display: flex; gap: 8px; padding: 8px 12px 16px; }
+  #input { flex: 1; min-width: 0; background: var(--bg2); color: var(--user); border: 1px solid var(--panel-bd);
+    border-radius: 10px; padding: 12px; font-size: 16px; font-family: inherit; outline: none; }
+  #input:focus { border-color: var(--gold-dim); }
+  .btn { border: 1px solid var(--gold-dim); background: rgba(240,168,48,0.08); color: var(--gold);
+    border-radius: 10px; padding: 0 16px; font-size: 15px; font-family: inherit; letter-spacing: 1px; }
+  .btn.danger { color: var(--danger); border-color: rgba(240,88,74,0.5); background: rgba(240,88,74,0.08); }
+  .btn:disabled { opacity: .35; }
+  .icon { width: 46px; padding: 0; font-size: 18px; }
+
+  /* Telas sobrepostas */
+  .overlay { position: fixed; inset: 0; background: rgba(6,8,15,0.96); display: none; flex-direction: column;
+    justify-content: center; padding: 28px; gap: 16px; z-index: 10; }
+  .overlay.show { display: flex; }
+  .overlay h2 { margin: 0; color: var(--gold); letter-spacing: 3px; font-weight: normal; font-size: 18px; }
+  .overlay p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.5; }
+  .overlay small { color: var(--text-dim); font-size: 12px; line-height: 1.5; }
+  .code { font-size: 30px; letter-spacing: 8px; text-align: center; background: var(--bg2); color: var(--text-bright);
+    border: 1px solid var(--panel-bd); border-radius: 10px; padding: 12px; font-family: inherit; outline: none; width: 100%; }
+  .fp { font-size: 20px; color: var(--text-bright); letter-spacing: 1px; text-align: center; padding: 14px;
+    border: 1px dashed var(--gold-dim); border-radius: 10px; }
+  .row { display: flex; gap: 10px; }
+  .row .btn { flex: 1; height: 48px; }
+  .err { color: var(--danger); font-size: 13px; min-height: 18px; }
+  .menu-item { height: 50px; text-align: left; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="brand">J.A.R.V.I.S.</span>
+    <span id="link" class="chip">INICIANDO</span>
+  </header>
+  <div id="clock">--:--</div>
+  <div id="date"></div>
+
+  <div id="reactor-wrap"><div id="reactor" class="offline">
+    <div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
+  </div></div>
+  <div id="status"></div>
+
+  <div id="log"></div>
+
+  <div id="quick">
+    <button class="q" data-a="media.previous" aria-label="Anterior">⏮</button>
+    <button class="q" data-a="media.play_pause" aria-label="Tocar ou pausar">⏯</button>
+    <button class="q" data-a="media.next" aria-label="Próxima">⏭</button>
+    <button class="q" data-a="volume.down" data-p='{"steps":4}' aria-label="Baixar volume">🔉</button>
+    <button class="q" data-a="volume.up" data-p='{"steps":4}' aria-label="Aumentar volume">🔊</button>
+    <button class="q" data-a="volume.mute" aria-label="Mudo">🔇</button>
+  </div>
+
+  <div id="bar">
+    <button id="menu-btn" class="btn icon" aria-label="Menu">☰</button>
+    <input id="input" type="text" maxlength="2000" placeholder="Fale com o JARVIS…" autocomplete="off" enterkeyhint="send">
+    <button id="send" class="btn">ENVIAR</button>
+  </div>
+
+  <!-- Pareamento -->
+  <div id="pair" class="overlay">
+    <h2>PAREAR COM O CORE</h2>
+    <p>No PC, abra o JARVIS com <b>JARVIS_LINK=usb</b>, clique em <b>LINK</b> no HUD e digite o código de 8 dígitos.</p>
+    <input id="pair-code" class="code" type="tel" inputmode="numeric" maxlength="9" placeholder="00000000" autocomplete="off">
+    <div id="pair-err" class="err"></div>
+    <div class="row"><button id="pair-go" class="btn">PAREAR PELO USB</button></div>
+    <small>O celular precisa estar no cabo com a depuração USB ativa: o JARVIS cria o túnel sozinho.
+      Também funciona abrir o link <i>jarvis-link://pair…</i> mostrado no HUD (por QR).</small>
+  </div>
+
+  <!-- Confirmação do fingerprint -->
+  <div id="confirm" class="overlay">
+    <h2>CONFIRMAR O CORE</h2>
+    <p>Confira se o fingerprint abaixo é o mesmo mostrado no HUD do PC:</p>
+    <div id="confirm-fp" class="fp"></div>
+    <small id="confirm-extra"></small>
+    <div class="row">
+      <button id="confirm-no" class="btn danger">NÃO CONFERE</button>
+      <button id="confirm-yes" class="btn">CONFERE</button>
+    </div>
+  </div>
+
+  <!-- Menu -->
+  <div id="menu" class="overlay">
+    <h2>JARVIS OS</h2>
+    <small id="menu-info"></small>
+    <button id="voice-btn" class="btn menu-item">VOZ: LIGADA</button>
+    <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
+    <button id="unpair-btn" class="btn danger menu-item">DESPAREAR ESTE APARELHO</button>
+    <button id="menu-close" class="btn menu-item">FECHAR</button>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  var B = window.JarvisBridge;               // ponte nativa (só comandos; nunca credenciais)
+  var $ = function (id) { return document.getElementById(id); };
+  var S = { link: 'DISCONNECTED', transport: null, busy: false, speaking: false, voice: true,
+            info: {}, current: null, paired: true };
+
+  // -- relógio local: funciona sem o Core
+  var DIAS = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+  var MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function tick() {
+    var d = new Date();
+    $('clock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    $('date').textContent = DIAS[d.getDay()] + ' · ' + d.getDate() + ' ' + MESES[d.getMonth()];
+  }
+  tick(); setInterval(tick, 1000);
+
+  // -- log
+  function add(cls, text) {
+    var el = document.createElement('div');
+    el.className = 'msg ' + cls; el.textContent = text;
+    $('log').appendChild(el);
+    while ($('log').children.length > 60) $('log').removeChild($('log').firstChild);
+    $('log').scrollTop = $('log').scrollHeight;
+    return el;
+  }
+  function note(text) { add('note', text); }
+
+  // -- estado visual
+  var LINK_LABEL = {
+    USB_CONNECTED: ['USB', 'ok'], WIFI_CONNECTED: ['WI-FI', 'ok'],
+    USB_CONNECTING: ['USB…', 'warn'], WIFI_CONNECTING: ['WI-FI…', 'warn'],
+    RECONNECTING: ['RECONECTANDO', 'warn'], OFFLINE: ['OFFLINE', 'bad'],
+    AUTH_REQUIRED: ['PAREAR', 'bad'], ERROR: ['CERTIFICADO?', 'bad'],
+    CORE_UNAVAILABLE: ['CORE INDISPONÍVEL', 'bad'], DISCONNECTED: ['DESCONECTADO', '']
+  };
+  function online() { return S.link === 'USB_CONNECTED' || S.link === 'WIFI_CONNECTED'; }
+  function render() {
+    var l = LINK_LABEL[S.link] || [S.link, ''];
+    $('link').textContent = l[0]; $('link').className = 'chip ' + l[1];
+    var r = $('reactor');
+    r.className = S.speaking ? 'speaking' : S.busy ? 'thinking' : online() ? '' : 'offline';
+    $('status').textContent = S.speaking ? 'FALANDO' : S.busy ? 'PROCESSANDO' :
+      online() ? 'ONLINE' : S.link === 'RECONNECTING' ? 'PROCURANDO O CORE' : S.link === 'OFFLINE' ? 'MODO LOCAL' : '';
+    var send = $('send');
+    if (S.busy || S.speaking) { send.textContent = 'PARAR'; send.className = 'btn danger'; send.disabled = false; }
+    else { send.textContent = 'ENVIAR'; send.className = 'btn'; send.disabled = !online(); }
+    var q = document.querySelectorAll('.q');
+    for (var i = 0; i < q.length; i++) q[i].disabled = !online();
+    $('voice-btn').textContent = 'VOZ: ' + (S.voice ? 'LIGADA' : 'DESLIGADA');
+    $('menu-info').textContent = S.info.device
+      ? (S.info.device + ' · Core ' + (S.info.core || '') + ' · ' + (S.info.model || 'LLM ?') +
+         (S.info.tts_ok ? ' · voz OK' : ' · voz indisponível'))
+      : 'Não pareado';
+  }
+  function show(id, on) { $(id).className = 'overlay' + (on ? ' show' : ''); }
+
+  // -- eventos do nativo
+  var handlers = {
+    link: function (d) {
+      S.link = d.state; S.transport = d.transport;
+      if (d.state === 'AUTH_REQUIRED') { S.busy = false; show('pair', true); }
+      render();
+    },
+    state: function (d) { S.info = d; S.busy = !!d.busy; S.paired = true; render(); },
+    needs_pairing: function () { S.paired = false; S.info = {}; S.link = 'DISCONNECTED'; show('menu', false); show('pair', true); render(); },
+    pair_confirm: function (d) {
+      $('confirm-fp').textContent = d.fingerprint;
+      $('confirm-extra').textContent = (d.source === 'link' ? 'Pedido vindo de um link. ' : 'Lido pelo cabo USB. ') +
+        (d.wifi ? 'Inclui o Wi-Fi como caminho reserva. ' : '') +
+        (d.replacing ? 'Vai substituir o pareamento atual.' : '');
+      show('confirm', true);
+    },
+    pair_error: function (d) { $('pair-err').textContent = d.message; show('confirm', false); show('pair', true); },
+    pair_cancelled: function () { show('confirm', false); },
+    paired: function () { show('confirm', false); show('pair', false); $('pair-code').value = ''; $('pair-err').textContent = '';
+      note('Pareado. Às suas ordens, senhor.'); },
+    event: function (e) {
+      var p = e.payload || {};
+      switch (e.type) {
+        case 'assistant.thinking': S.busy = true; break;
+        case 'assistant.tool': note('ferramenta: ' + (p.name || '?')); break;
+        case 'assistant.response.delta':
+          S.busy = true;
+          if (!S.current) S.current = add('jarvis', '');
+          S.current.textContent += p.text || '';
+          $('log').scrollTop = $('log').scrollHeight; break;
+        case 'assistant.response.completed':
+          if (!S.current) S.current = add('jarvis', '');
+          S.current.textContent = p.text || S.current.textContent;
+          S.current = null; S.busy = false; break;
+        case 'assistant.cancelled': S.current = null; S.busy = false; note('interrompido'); break;
+        case 'assistant.error': S.current = null; S.busy = false; note('erro: ' + (p.message || '?')); break;
+      }
+      render();
+    },
+    speaking: function (d) { S.speaking = !!d.on; render(); },
+    action: function (d) { if (!d.ok) note((d.action || 'ação') + ': ' + (d.message || 'falhou')); },
+    error: function (d) { S.busy = false; note(d.message || 'erro'); render(); }
+  };
+  window.jarvisNative = {
+    on: function (type, data) { var h = handlers[type]; if (h) h(data || {}); },
+    back: function () {
+      if ($('menu').className.indexOf('show') >= 0) show('menu', false);
+      else if ($('confirm').className.indexOf('show') >= 0) B.confirmPairing(false);
+    }
+  };
+
+  // -- interação
+  function submit() {
+    if (S.busy || S.speaking) { B.cancel(); S.speaking = false; render(); return; }
+    var t = $('input').value.trim();
+    if (!t || !online()) return;
+    add('user', t); $('input').value = ''; S.busy = true; render();
+    B.send(t);
+  }
+  $('send').onclick = submit;
+  $('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+  var q = document.querySelectorAll('.q');
+  for (var i = 0; i < q.length; i++) q[i].onclick = function () {
+    B.action(this.getAttribute('data-a'), this.getAttribute('data-p') || '{}');
+  };
+  $('pair-go').onclick = function () { $('pair-err').textContent = 'Procurando o Core pelo USB…'; B.pairCode($('pair-code').value); };
+  $('confirm-yes').onclick = function () { $('pair-err').textContent = 'Pareando…'; show('confirm', false); B.confirmPairing(true); };
+  $('confirm-no').onclick = function () { B.confirmPairing(false); $('pair-err').textContent = 'Pareamento cancelado.'; };
+  $('menu-btn').onclick = function () { render(); show('menu', true); };
+  $('menu-close').onclick = function () { show('menu', false); };
+  $('voice-btn').onclick = function () { S.voice = !S.voice; B.setVoice(S.voice); render(); };
+  $('retry-btn').onclick = function () { B.retry(); show('menu', false); };
+  $('unpair-btn').onclick = function () {
+    if (confirm('Desparear este aparelho? O token será revogado no Core.')) { B.unpair(); show('menu', false); }
+  };
+  render();
+})();
+</script>
+</body>
+</html>

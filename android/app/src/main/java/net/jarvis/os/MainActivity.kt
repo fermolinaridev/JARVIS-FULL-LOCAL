@@ -1,0 +1,171 @@
+package net.jarvis.os
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+
+/**
+ * HUD Lite numa WebView que só carrega `file:///android_asset/hud/`. Nada de rede
+ * na WebView: toda conversa com o Core passa pelo código nativo (JarvisController),
+ * e a ponte expõe só comandos de alto nível — nunca o token.
+ */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var controller: JarvisController
+    @Volatile private var pageReady = false
+    private val pending = ArrayList<String>()
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        web = WebView(this)
+        web.setBackgroundColor(Color.parseColor("#06080f"))
+        setContentView(web)
+        // Terminal dedicado: a tela não apaga enquanto o JARVIS está aberto.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        immersive()
+
+        with(web.settings) {
+            javaScriptEnabled = true
+            allowFileAccess = false // não afeta file:///android_asset
+            allowContentAccess = false
+            domStorageEnabled = false
+            setGeolocationEnabled(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            cacheMode = WebSettings.LOAD_NO_CACHE
+            mediaPlaybackRequiresUserGesture = true
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url.toString()
+                if (url.startsWith(ASSET_ROOT)) return null
+                return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                pageReady = true
+                synchronized(pending) {
+                    pending.forEach { web.evaluateJavascript(it, null) }
+                    pending.clear()
+                }
+            }
+        }
+
+        web.webChromeClient = WebChromeClient() // diálogos confirm() do HUD
+
+        controller = JarvisController(applicationContext) { type, data -> deliver(type, data) }
+        web.addJavascriptInterface(Bridge(), "JarvisBridge")
+        web.loadUrl(ASSET_ROOT + "index.html")
+        controller.start()
+        handleIntent(intent)
+        watchNetwork()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        immersive()
+        controller.nudge()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersive()
+    }
+
+    override fun onDestroy() {
+        netCallback?.let { runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
+        controller.shutdown()
+        web.destroy()
+        super.onDestroy()
+    }
+
+    @Deprecated("Activity raiz: voltar não fecha o terminal")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.jarvisNative&&jarvisNative.back&&jarvisNative.back()", null)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "jarvis-link") controller.offerFromUri(data.toString())
+        intent.data = null
+    }
+
+    private fun watchNetwork() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = controller.nudge()
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { netCallback = cb }
+    }
+
+    private fun deliver(type: String, data: JSONObject) {
+        val js = "window.jarvisNative&&jarvisNative.on(${JSONObject.quote(type)},$data)"
+        web.post {
+            if (pageReady) web.evaluateJavascript(js, null)
+            else synchronized(pending) { pending.add(js) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun immersive() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        }
+    }
+
+    /** O que o HUD pode pedir. Argumentos são texto puro, validados no nativo. */
+    private inner class Bridge {
+        @JavascriptInterface fun send(text: String) = controller.send(text)
+        @JavascriptInterface fun cancel() = controller.cancel()
+        @JavascriptInterface fun stopSpeaking() = controller.stopSpeaking()
+        @JavascriptInterface fun action(id: String, paramsJson: String) = controller.action(id, paramsJson)
+        @JavascriptInterface fun setVoice(on: Boolean) { controller.voiceEnabled = on; if (!on) controller.stopSpeaking() }
+        @JavascriptInterface fun pairCode(code: String) = controller.offerFromCode(code)
+        @JavascriptInterface fun pairLink(link: String) = controller.offerFromUri(link)
+        @JavascriptInterface fun confirmPairing(accept: Boolean) = controller.confirmPairing(accept)
+        @JavascriptInterface fun unpair() = controller.unpair()
+        @JavascriptInterface fun retry() = controller.nudge()
+    }
+
+    private companion object {
+        const val ASSET_ROOT = "file:///android_asset/hud/"
+    }
+}

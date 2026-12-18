@@ -16,7 +16,7 @@ Modelo:
     zh-cn, hu, ko, ja, hi)
   - 30 speakers built-in (16 femininos, 14 masculinos)
   - Clonagem zero-shot a partir de ~6s de áudio de referência
-  - Inferência ~1x realtime em GPU mid-range (RTX 5060), ~5-8x em CPU
+  - Medido: RTF ~0,45 na RTX 5060 e ~1,9 em CPU (docs/PERFORMANCE.md)
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ import threading
 import time
 import wave
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 log = logging.getLogger("jarvis.tts")
 
@@ -71,6 +71,72 @@ def _clean_for_tts(text: str) -> str:
     return re.sub(r"\.+(\s+|$)", lambda m: "," + m.group(1) if m.group(1) else "", text).strip(" ,")
 
 
+def _requested_device() -> str:
+    """JARVIS_TTS_DEVICE validado: cpu (padrão, VRAM livre pro LLM) | cuda | auto."""
+    device = os.environ.get("JARVIS_TTS_DEVICE", "cpu").strip().lower() or "cpu"
+    if device not in ("auto", "cpu", "cuda"):
+        raise ValueError(f"JARVIS_TTS_DEVICE inválido: '{device}' (use auto, cpu ou cuda)")
+    return device
+
+
+def _cpu_threads() -> int:
+    """JARVIS_TTS_CPU_THREADS validado (só vale quando o TTS roda em CPU)."""
+    raw = os.environ.get("JARVIS_TTS_CPU_THREADS", "4").strip() or "4"
+    if not raw.isdigit() or int(raw) < 1:
+        raise ValueError(f"JARVIS_TTS_CPU_THREADS inválido: '{raw}' (use um inteiro >= 1)")
+    return int(raw)
+
+
+def _quant(device: str) -> bool:
+    """JARVIS_TTS_QUANT validado: off (padrão) | int8 (só em CPU)."""
+    quant = os.environ.get("JARVIS_TTS_QUANT", "off").strip().lower() or "off"
+    if quant not in ("off", "int8"):
+        raise ValueError(f"JARVIS_TTS_QUANT inválido: '{quant}' (use off ou int8)")
+    if quant == "int8" and device != "cpu":
+        raise ValueError("JARVIS_TTS_QUANT=int8 só funciona com JARVIS_TTS_DEVICE=cpu")
+    return quant == "int8"
+
+
+def _quantize_int8(gpt2) -> None:
+    """Converte o GPT-2 do XTTS para int8, no lugar. É ele que lê ~1,5 GB de pesos
+    por token. O codificador do timbre e o vocoder continuam em fp32."""
+    import torch
+    from torch.ao.quantization import per_channel_dynamic_qconfig, quantize_dynamic
+
+    def to_linear(module) -> None:
+        # O GPT-2 usa Conv1D (Linear com peso transposto), que o PyTorch não quantiza.
+        for name, child in list(module.named_children()):
+            if type(child).__name__ != "Conv1D":
+                to_linear(child)
+                continue
+            linear = torch.nn.Linear(*child.weight.shape, device="meta")
+            linear.weight = torch.nn.Parameter(child.weight.data.t().contiguous(), False)
+            linear.bias = torch.nn.Parameter(child.bias.data, False)
+            setattr(module, name, linear.eval())
+
+    to_linear(gpt2)
+    quantize_dynamic(gpt2, {torch.nn.Linear: per_channel_dynamic_qconfig}, inplace=True)
+
+
+def _check_provider() -> None:
+    """Só existe o XTTS por enquanto; outro valor é erro, nunca troca de voz calada."""
+    provider = os.environ.get("JARVIS_TTS_PROVIDER", "xtts").strip().lower() or "xtts"
+    if provider != "xtts":
+        raise ValueError(f"JARVIS_TTS_PROVIDER inválido: '{provider}' (disponível: xtts)")
+
+
+def _select_device(requested: str, cuda_available: Callable[[], bool]) -> str:
+    """Resolve o dispositivo. Pedido explícito nunca vira outro em silêncio:
+    "cpu" nem consulta a CUDA, e "cuda" sem GPU é erro."""
+    if requested == "cpu":
+        return "cpu"
+    if cuda_available():
+        return "cuda"
+    if requested == "cuda":
+        raise RuntimeError("JARVIS_TTS_DEVICE=cuda, mas a CUDA não está disponível")
+    return "cpu"
+
+
 def _silence_wav(seconds: float = 0.05, rate: int = 24000) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
@@ -104,6 +170,8 @@ class TTSEngine:
     def __init__(self) -> None:
         self._tts = None              # instância da classe TTS do Coqui
         self._device = "cpu"
+        self._threads: Optional[int] = None  # threads do PyTorch, só em CPU
+        self._int8 = False
         self._lock = threading.Lock() # XTTS não é thread-safe
         self._load_error: Optional[str] = None
         self._loaded = False
@@ -128,7 +196,10 @@ class TTSEngine:
         sample = _resolve_sample()
         return {
             "loaded": self._loaded,
-            "device": self._device,
+            "device": self._device if self._loaded else None,
+            "device_requested": os.environ.get("JARVIS_TTS_DEVICE", "cpu"),
+            "cpu_threads": self._threads,
+            "int8": self._int8,
             "error": self._load_error,
             "sample": str(sample) if sample else None,
             "mode": "clone" if sample else ("builtin" if self._speaker else "none"),
@@ -143,6 +214,17 @@ class TTSEngine:
         if self._load_error:
             raise RuntimeError(self._load_error)
 
+        # Configuração antes dos imports pesados: valor errado falha na hora.
+        try:
+            _check_provider()
+            requested = _requested_device()
+            threads = _cpu_threads()
+            int8 = _quant(requested)
+        except ValueError as e:
+            self._load_error = str(e)
+            log.error("TTS: %s", e)
+            raise RuntimeError(self._load_error) from e
+
         # imports pesados — só agora
         try:
             import torch
@@ -152,22 +234,26 @@ class TTSEngine:
             log.warning(self._load_error)
             raise RuntimeError(self._load_error) from e
 
-        # Detecta GPU
         try:
-            if torch.cuda.is_available():
-                self._device = "cuda"
-                log.info("TTS: GPU detectada (%s)", torch.cuda.get_device_name(0))
-            else:
-                self._device = "cpu"
-                log.info("TTS: rodando em CPU (mais lento)")
-        except Exception:
-            self._device = "cpu"
+            self._device = _select_device(requested, torch.cuda.is_available)
+        except RuntimeError as e:
+            self._load_error = str(e)
+            log.error("TTS: %s", e)
+            raise
+        if self._device == "cpu":
+            torch.set_num_threads(threads)
+            self._threads = threads
+        log.info("TTS: dispositivo %s (pedido: %s, threads: %s)",
+                 self._device, requested, self._threads)
 
         # Carrega o modelo (pode demorar 30-60s na 1ª vez por causa do download)
         t0 = time.time()
         log.info("TTS: carregando %s em %s ...", MODEL_NAME, self._device)
         try:
             self._tts = TTS(model_name=MODEL_NAME, progress_bar=False).to(self._device)
+            if int8:
+                _quantize_int8(self._tts.synthesizer.tts_model.gpt.gpt)
+                self._int8 = True
         except Exception as e:
             self._load_error = f"falha ao carregar XTTS-v2: {e}"
             log.exception("TTS: falha ao carregar modelo")

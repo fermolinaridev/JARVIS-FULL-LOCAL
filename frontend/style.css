@@ -666,3 +666,26 @@ body {
 .confirm-actions button:hover { border-color: var(--gold); background: rgba(255,180,50,0.1); }
 .confirm-actions button:disabled { opacity: 0.4; cursor: default; }
 #confirm-approve { color: var(--danger); border-color: var(--danger); }
+
+/* ── JARVIS Link ── */
+#link-overlay {
+  position: fixed; inset: 0; z-index: 105;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(6, 8, 15, 0.82);
+}
+#link-overlay.hidden { display: none; }
+.link-box { border-color: var(--panel-bd); box-shadow: 0 0 40px rgba(0,200,255,0.15); }
+#link-code {
+  margin: 12px 0; text-align: center; letter-spacing: 0.3em;
+  font: 34px 'Share Tech Mono', monospace; color: var(--text-bright);
+}
+#link-uri {
+  margin: 8px 0; padding: 8px; max-height: 80px; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; font: 11px 'Share Tech Mono', monospace;
+  color: var(--text-dim); background: rgba(0,0,0,0.4); border: 1px solid var(--panel-bd);
+}
+#link-devices { list-style: none; margin: 8px 0 0; padding: 0; color: var(--text-dim); }
+#link-devices li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0;
+  border-bottom: 1px solid var(--panel-bd); color: var(--text-main); }
+#link-devices button { font: inherit; font-size: 11px; color: var(--danger); background: transparent;
+  border: 1px solid var(--danger); padding: 3px 10px; cursor: pointer; }

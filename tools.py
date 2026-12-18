@@ -1,6 +1,8 @@
 """Módulo de Ação: ferramentas que JARVIS pode invocar via tool-calling."""
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
 import os
 import platform
@@ -989,10 +991,34 @@ def _normalize_args(fn, args: dict[str, Any]) -> dict[str, Any]:
 _KEYBOARD_TOOLS = {"type_text", "press_key", "hotkey"}
 
 
+# Política de ferramentas da origem do turno (ex.: um celular pareado pelo JARVIS
+# Link). None = HUD local, sem restrição além das confirmações. É um ContextVar:
+# vale só na thread do turno que a definiu, e o LLM não tem como alterá-la.
+_TOOL_POLICY: contextvars.ContextVar[Callable[[str, dict[str, Any]], str | None] | None] = \
+    contextvars.ContextVar("jarvis_tool_policy", default=None)
+
+
+@contextlib.contextmanager
+def tool_policy(policy: Callable[[str, dict[str, Any]], str | None]):
+    """Restringe as ferramentas dentro do bloco. `policy(nome, args)` devolve o
+    motivo da recusa, ou None para permitir."""
+    token = _TOOL_POLICY.set(policy)
+    try:
+        yield
+    finally:
+        _TOOL_POLICY.reset(token)
+
+
 def call_tool(name: str, args: dict[str, Any]) -> str:
     fn = TOOL_REGISTRY.get(name)
     if fn is None:
         return json.dumps({"error": f"ferramenta desconhecida: {name}"}, ensure_ascii=False)
+    policy = _TOOL_POLICY.get()
+    if policy is not None:
+        # Decide sobre os argumentos já normalizados: são eles que a ferramenta recebe.
+        refusal = policy(name, _normalize_args(fn, args or {}))
+        if refusal:
+            return json.dumps({"ok": False, "error": f"não permitido: {refusal}"}, ensure_ascii=False)
     if name in _KEYBOARD_TOOLS and CONFIRMATIONS.pending():
         return json.dumps(
             {"error": "teclado simulado bloqueado: há uma confirmação pendente na tela."},

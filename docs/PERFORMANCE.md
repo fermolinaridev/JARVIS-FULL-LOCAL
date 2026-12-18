@@ -1,0 +1,106 @@
+# Desempenho da voz
+
+## Ambiente (2026-12-17)
+
+i5-12400F, RTX 5060 8 GB, 16 GB RAM, Windows 11, torch 2.8.0+cu128, coqui-tts 0.28.0. PC em uso
+normal (navegador, VS Code, Wallpaper Engine abertos). Mesma amostra e mesmos pesos em todos os testes.
+RTF = tempo de geração / duração do áudio; abaixo de 1 a fala acompanha a reprodução.
+
+## XTTS-v2: GPU x CPU
+
+Mediana de 3 repetições por frase, modelo já aquecido.
+
+| Config | RTF curta | RTF média | RTF longa | Frase curta pronta | 1º bloco em streaming | RAM | VRAM do TTS |
+|---|---|---|---|---|---|---|---|
+| CUDA | 0,52 | 0,51 | 0,41 | ~0,7 s | 0,41 s | 2,1 GB | 2,42 GB |
+| CPU, 2 threads | 2,38 | 2,23 | 2,20 | ~3,4 s | 2,20 s | 3,0 GB | 0 |
+| **CPU, 4 threads** | 1,89 | 1,69 | 1,97 | ~2,7 s | 1,97 s | 3,0 GB | 0 |
+| CPU, 6 threads | 2,03 | 1,98 | 1,92 | ~2,9 s | 2,09 s | 3,0 GB | 0 |
+
+- Nos três testes em CPU, `torch.cuda.is_initialized()` terminou `False`: zero CUDA atribuível ao TTS.
+- 6 threads não melhora em relação a 4 e ocupa todos os núcleos físicos. 4 é o padrão.
+- Pico de RAM ao carregar: 4,2 GB. Carga: ~22 s (44 s na primeira vez, disco frio).
+- O 1º bloco em streaming foi medido direto no modelo; **o `/api/tts` ainda entrega a frase inteira**.
+
+## JARVIS completo (servidor + LLM + TTS)
+
+| TTS em | VRAM total em uso | LLM sozinho | LLM durante a fala | RTF sozinho | RTF junto com o LLM |
+|---|---|---|---|---|---|
+| CPU (4) | 5003 MiB | ~122 tok/s | 113 tok/s | ~1,8 | 2,31 |
+| CUDA | 7039 MiB | ~121 tok/s | 95 tok/s | ~0,4 | 0,52 |
+
+Base antes de iniciar: ~1500 MiB. Medição "junto" feita uma única vez por modo.
+
+## XTTS-v2 em int8 (CPU)
+
+`JARVIS_TTS_QUANT=int8` quantiza só o GPT-2 do XTTS, que consumia ~78% do tempo. O codificador do
+timbre e o vocoder seguem em fp32.
+
+| CPU, 4 threads, mesma sessão | RTF curta | RTF média | RTF longa | 1º bloco em streaming | RAM |
+|---|---|---|---|---|---|
+| fp32 | 2,17 | 2,04 | 2,08 | 2,50 s | 3,0 GB |
+| int8 | 1,21 | 1,17 | 1,25 | 1,23 s | 2,2 GB |
+
+Em outra rodada, com o PC mais livre, o int8 ficou entre 1,01 e 1,10 (fp32: 1,94 a 2,28).
+Nessa rodada, 5 threads deram 0,93 a 1,01 e 6 threads, 1,01 a 1,02.
+
+Qualidade, 40 falas por versão (5 frases x 8 sementes), transcritas com faster-whisper medium:
+
+| | fp32 (gerado em CUDA) | int8 |
+|---|---|---|
+| Palavras erradas na transcrição | 3,3% | 5,2% |
+| Falas com mais de 1,5x a duração mediana | 0 | **3** |
+| Similaridade média de timbre com a amostra | 0,619 | 0,606 |
+
+Boa parte dos "erros" é grafia do transcritor ("À suas ordens"). O sinal relevante são as falas
+alongadas, algumas com trecho estranho ou faltando. O fp32 também alonga às vezes (15 s contra ~8,5 s
+no benchmark inicial em CUDA). A amostra é pequena para cravar a taxa. Uma variante int8 por tensor
+teve 2,5% de erro e as mesmas 3 falas alongadas.
+
+Por isso o int8 fica **desligado por padrão** até a avaliação auditiva. Pares para ouvir em
+`samples/testes/int8/` (fora do Git); `2_3` e `4_4` são casos ruins escolhidos de propósito.
+
+## Conclusão
+
+O modo CPU libera ~2 GB de VRAM, mas **não atinge a meta de RTF < 1** de forma estável; o int8 chega perto. Haverá pausas entre frases em
+respostas longas. O streaming reduz a espera inicial, mas não elimina as pausas, porque a geração
+continua mais lenta que a reprodução.
+
+## Não medido
+
+Temperatura da CPU (o Windows não a expõe ao psutil), qualidade vocal (exige escuta do usuário), Mac,
+Pocket TTS e OmniVoice.
+
+## Reproduzir
+
+```powershell
+venv\Scripts\python.exe scripts\bench_tts.py --device cpu --threads 4 --stream --out samples\testes\bench
+```
+
+Os WAVs ficam em `samples/testes/bench/` (fora do Git): `cuda_*` contra `cpu4_*` para comparar o timbre.
+
+## JARVIS Link (2026-12-17)
+
+Core real (`JARVIS_LINK=usb`), cliente Python no próprio PC, 50 repetições, mediana / p95:
+
+| Medida | Resultado |
+|---|---|
+| Nova conexão TLS + `GET /health` | 15,5 / 16,2 ms |
+| Nova conexão TLS + `GET /state` (com token) | 15,5 / 25,7 ms |
+| Conexão mantida + `GET /telemetry/system` (cache de 1 s) | 0,2 / 0,3 ms |
+| Pergunta "Que horas são?" pelo Link, primeira do Core (inclui carregar o LLM em paralelo) | 17,9 s até a resposta completa |
+
+- O `AdbWatcher` usa `adb track-devices` (espera bloqueada), sem polling. Consumo de CPU ocioso do Core com o Link: **não medido**.
+### Túnel USB a partir do Galaxy A20 (2026-12-18)
+
+Sem o app Android, o teste foi feito com o `nc` do sistema do celular (via `adb shell`): o A20 envia um
+ClientHello TLS a `127.0.0.1:8775` e mede o tempo até os primeiros bytes da resposta (`16 03 03 … 02`, ServerHello).
+
+| Medida (15 amostras) | Resultado |
+|---|---|
+| Nova conexão TCP pelo `adb reverse` + resposta TLS do Core, incluindo o custo do shell | 65–85 ms |
+| Mesmo pipeline sem rede (só o custo de processos do shell no Exynos) | 58–69 ms |
+| Estimativa da rede (túnel + início do TLS) | ~8–15 ms |
+
+- O túnel foi criado sozinho pelo `AdbWatcher` (`túnel=created`) ao subir o Core com `JARVIS_LINK=usb`.
+- Não medido: requisição HTTPS completa com token pelo celular (precisa do app), Wi-Fi a partir do A20.

@@ -9,7 +9,7 @@ Assistente pessoal estilo **J.A.R.V.I.S.** rodando 100% localmente — Python + 
 - **Tool calling nativo do Ollama** — JARVIS decide sozinho quando usar cada ferramenta
 - **Controle de aplicativos**: abrir/fechar/focar janelas, digitar texto, atalhos de teclado, clipboard, screenshot
 - **Memória persistente** + **agenda** (notas e compromissos)
-- **GPU**: o Ollama detecta sua placa NVIDIA automaticamente (no macOS Apple Silicon usa Metal nativo); o XTTS-v2 usa CUDA/MPS pra inferência ~realtime
+- **GPU**: o Ollama detecta sua placa NVIDIA automaticamente (no macOS Apple Silicon usa Metal nativo); o XTTS-v2 roda em CPU por padrão, pra deixar a VRAM pro LLM, ou em CUDA com `JARVIS_TTS_DEVICE=cuda` (~4x mais rápido, +2 GB de VRAM)
 
 ## Pré-requisitos
 
@@ -86,6 +86,15 @@ Variáveis de ambiente (todas opcionais):
 | `JARVIS_FULLSCREEN` | `0` | `1` para tela cheia |
 | `JARVIS_CLAP` | `1` | `0` desativa o detector de palmas |
 | `JARVIS_CLAP_THRESHOLD` | `0.35` | Sensibilidade (0.1–0.6, menor = mais sensível) |
+| `JARVIS_TTS_DEVICE` | `cpu` | `cpu`, `cuda` ou `auto` (CUDA se houver). Pedido explícito nunca troca de dispositivo em silêncio |
+| `JARVIS_TTS_CPU_THREADS` | `4` | Threads do TTS em CPU (6 não ficou mais rápido no i5-12400F) |
+| `JARVIS_TTS_QUANT` | `off` | `int8` deixa a voz em CPU ~1,75x mais rápida; algumas falas podem sair alongadas |
+| `JARVIS_TTS_PROVIDER` | `xtts` | Motor de voz; por enquanto só `xtts` |
+| `JARVIS_TTS_PREWARM` | `1` | `0` só carrega a voz na primeira fala (~28 s de espera) |
+| `JARVIS_LINK` | `off` | JARVIS Link para o celular: `usb` (127.0.0.1:8775, via `adb reverse`) ou `lan` (também Wi-Fi em :8776). Ver `docs/DEVICE_SETUP.md` |
+| `JARVIS_LINK_USB_PORT` / `JARVIS_LINK_LAN_PORT` | `8775` / `8776` | Portas do Link no PC |
+| `JARVIS_LINK_SERIAL` | — | Serial do aparelho no `adb devices`, se houver mais de um |
+| `JARVIS_LINK_ADB` | `auto` | `off` não mexe no adb; `JARVIS_ADB` aponta um adb específico |
 | `JARVIS_TTS_SPEAKER` | `Damien Black` | Speaker built-in do XTTS-v2 quando não há sample (`Viktor Eka`, `Royston Min`, `Damien Black`, etc.) |
 
 ## Estrutura
@@ -100,6 +109,10 @@ JARVIS-FULL-LOCAL/
 ├── audio_listener.py    # detector de palmas (sounddevice + numpy)
 ├── config.py            # configurações e prompt de personalidade
 ├── requirements.txt
+├── link/                # JARVIS Link: API autenticada para o celular (USB/Wi-Fi)
+├── docs/                # arquitetura, contrato da API, segurança, roadmap, status
+├── scripts/             # benchmark da voz e setup/conexão/diagnóstico do Android
+├── tests/               # python -m unittest discover -s tests
 └── frontend/
     ├── index.html       # UI principal
     ├── style.css        # tema cyan/blue
@@ -110,6 +123,7 @@ JARVIS-FULL-LOCAL/
 
 ## Notas de segurança
 
-- Comandos shell potencialmente destrutivos (`rm`, `del`, `format`, `shutdown`, …) são marcados como `dangerous` no resultado e o prompt instrui JARVIS a confirmar antes.
+- Todo comando shell e toda digitação simulada de risco esperam autorização com clique no HUD; o LLM não consegue aprovar sozinho.
+- O JARVIS Link (celular) usa TLS com pin do certificado e token por dispositivo; turnos vindos do celular não têm shell, arquivos, teclado nem clipboard. Detalhes em `docs/SECURITY.md`.
 - JARVIS executa com as suas permissões — não rode com privilégios elevados sem necessidade.
 - Tudo é local exceto o **reconhecimento de voz** (Web Speech API): no Edge/WebView2, o STT pode usar serviço online da Microsoft. Se quiser STT 100% offline, podemos integrar Whisper local depois.

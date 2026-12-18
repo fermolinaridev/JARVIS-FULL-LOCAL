@@ -47,7 +47,7 @@ venv\Scripts\python.exe -m unittest discover -s tests
 
 ## Reverter
 
-- Desligar o Link: não definir `JARVIS_LINK` (padrão `off`). O HUD funciona como antes.
+- Desligar o Link: `set JARVIS_LINK=off` antes do `start.bat` (que liga `usb` por padrão desde 2026-12-18); rodando `main.py` direto o padrão continua `off`. O HUD funciona como antes.
 - Revogar tudo e trocar o certificado: fechar o JARVIS e apagar `link_data/`.
 - Código: o branch `feat/jarvis-os` não foi mesclado; `main` continua intacta.
 

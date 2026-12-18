@@ -43,7 +43,7 @@
 
 ## Operação
 
-- Ligar só USB: `$env:JARVIS_LINK = "usb"`. Wi-Fi: `"lan"` (o Windows vai perguntar sobre o firewall: permita só em rede **privada**).
+- Ligar só USB: `$env:JARVIS_LINK = "usb"` (o `start.bat` já faz isso; `main.py` direto continua `off`). Wi-Fi: `"lan"` (o Windows vai perguntar sobre o firewall: permita só em rede **privada**).
 - Revogar: HUD → LINK → Revogar. Revogar tudo e trocar o certificado: fechar o JARVIS e apagar `link_data/`.
 - Nunca colocar um proxy na frente do HUD (`127.0.0.1:<porta>`) para acessá-lo de outro aparelho: use o Link.
 

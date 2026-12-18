@@ -91,7 +91,7 @@ Variáveis de ambiente (todas opcionais):
 | `JARVIS_TTS_QUANT` | `off` | `int8` deixa a voz em CPU ~1,75x mais rápida; algumas falas podem sair alongadas |
 | `JARVIS_TTS_PROVIDER` | `xtts` | Motor de voz; por enquanto só `xtts` |
 | `JARVIS_TTS_PREWARM` | `1` | `0` só carrega a voz na primeira fala (~28 s de espera) |
-| `JARVIS_LINK` | `off` | JARVIS Link para o celular: `usb` (127.0.0.1:8775, via `adb reverse`) ou `lan` (também Wi-Fi em :8776). Ver `docs/DEVICE_SETUP.md` |
+| `JARVIS_LINK` | `off` (`usb` pelo `start.bat`) | JARVIS Link para o celular: `usb` (127.0.0.1:8775, via `adb reverse`) ou `lan` (também Wi-Fi em :8776). Ver `docs/DEVICE_SETUP.md` |
 | `JARVIS_LINK_USB_PORT` / `JARVIS_LINK_LAN_PORT` | `8775` / `8776` | Portas do Link no PC |
 | `JARVIS_LINK_SERIAL` | — | Serial do aparelho no `adb devices`, se houver mais de um |
 | `JARVIS_LINK_ADB` | `auto` | `off` não mexe no adb; `JARVIS_ADB` aponta um adb específico |

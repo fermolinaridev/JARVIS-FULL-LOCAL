@@ -114,6 +114,16 @@ Ação `screen.capture` (catálogo): captura a tela do PC em `Imagens/JARVIS`; o
 Eventos `game.started` `{game_name, executable_name, process_id, fps_provider, fps_error}` e
 `game.ended` `{game_name, executable_name, duration_s, reason}`. Detalhes: `GAME_MODE.md`.
 
+### Development Center (fase 7)
+
+| Rota | Escopo | Corpo / resposta |
+|---|---|---|
+| `GET /api/v1/dev` | `telemetry` | `{repos:[{name, branch, upstream, ahead, behind, changed_files, commits, ci:{pr, run}}], agents:[{id, tool, project, model, title, state, runtime_s}], sources, quotas:null}` |
+| `POST /api/v1/dev/hook` | sem token de aparelho | só no listener 127.0.0.1, cabeçalho `X-JARVIS-Hook` com a chave local; usado por `scripts/jarvis_dev_hook.py` |
+
+Eventos `dev.agent` (estado de uma sessão) e `dev.attention` `{agent, reason}` (pede permissão ou resposta).
+Detalhes: `DEV_CENTER.md`.
+
 ### Command Center (fase 4)
 
 | Rota | Escopo | Corpo / resposta |
@@ -147,7 +157,7 @@ vão exigir confirmação explícita vinculada ao `request_id`.
 
 ### Previstas, não implementadas
 
-`/dashboard/config`, `/telemetry/subscriptions`, `/development/*`, `/sync` geral (só notas existem).
+`/dashboard/config`, `/telemetry/subscriptions`, `/sync` geral (só notas existem).
 Aparecem em `capabilities.features` como `false` até existirem.
 
 ## Eventos (SSE)

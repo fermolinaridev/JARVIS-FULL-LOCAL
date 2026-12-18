@@ -156,7 +156,7 @@
   .dock .btn { flex: 1; height: 50px; }
   .dock .btn.icon { flex: 0 0 50px; }
   body.p-home .dock .btn { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-bg); }
-  .shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .shortcuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .g-ctl .q { width: auto; }
   .sc { height: 58px; border-radius: 12px; border: 1px solid var(--accent-bd); background: var(--accent-bg); color: var(--accent);
     font-family: inherit; font-size: 10px; letter-spacing: 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
@@ -188,6 +188,27 @@
   .g-ctl button.wide { grid-column: span 3; font-size: 12px; }
   #g-empty { text-align: center; color: #8a3a42; font-size: 13px; line-height: 1.6; padding: 6px 0; }
   .g-note { color: #6a2a32; font-size: 11px; text-align: center; min-height: 14px; }
+
+  /* Development Center (verde) */
+  body.p-dev { --gold: #4fe39a; --gold-dim: #1f7a4f; --text-bright: #e2ffef; --text: #9fd9b8; --text-dim: #4f8a68;
+    --panel-bg: rgba(79,227,154,0.05); --panel-bd: rgba(79,227,154,0.2); }
+  .dev-body { flex: 1; overflow-y: auto; padding: 4px 12px 8px; display: flex; flex-direction: column; gap: 10px; }
+  .ag { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--panel-bd); }
+  .ag:first-of-type { border-top: none; }
+  .ag .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gold-dim); flex: 0 0 10px; }
+  .ag .dot.working { background: var(--gold); box-shadow: 0 0 8px var(--gold); animation: breathe 1.6s infinite; }
+  .ag .dot.waiting_permission, .ag .dot.waiting_input { background: var(--danger); box-shadow: 0 0 10px var(--danger); animation: fast .8s infinite; }
+  .ag .dot.ended { background: #333; }
+  .ag .t { flex: 1; min-width: 0; }
+  .ag .t b { display: block; color: var(--text-bright); font-weight: normal; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ag .t small { color: var(--text-dim); font-size: 11px; }
+  .ag .st { font-size: 11px; color: var(--text); text-align: right; }
+  .ag .st.alert { color: var(--danger); }
+  .cm { font-size: 12px; color: var(--text); padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cm i { color: var(--gold); font-style: normal; margin-right: 6px; }
+  .ci { font-size: 12px; margin-top: 6px; color: var(--text); }
+  .ci .ok { color: var(--ok); } .ci .bad { color: var(--danger); } .ci .run { color: var(--gold); }
+  body.private .priv { filter: blur(6px); }
 
   /* Modo ambiente: anti burn-in do AMOLED (preto puro = pixel apagado) */
   #ambient { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
@@ -241,6 +262,7 @@
         <button class="sc" data-go="assistant"><span data-icon="mic"></span>ASSISTENTE</button>
         <button class="sc" data-go="monitor"><span data-icon="chart"></span>MONITOR</button>
         <button class="sc" data-go="game"><span data-icon="game"></span>JOGO</button>
+        <button class="sc" data-go="dev"><span data-icon="code"></span>DEV</button>
         <button class="sc" data-go="notes"><span data-icon="note"></span>NOTAS</button>
         <button class="sc" data-go="menu"><span data-icon="menu"></span>MENU</button>
       </div>
@@ -287,6 +309,21 @@
     <input id="input" type="text" maxlength="2000" placeholder="Fale com o JARVIS…" autocomplete="off" enterkeyhint="send">
     <button id="send" class="btn">ENVIAR</button>
   </div>
+  </section>
+
+  <!-- Development Center -->
+  <section id="page-dev" class="page">
+    <div class="dev-body">
+      <div class="card"><div class="hd"><span>AGENTES</span><span id="dev-ag-n"></span></div>
+        <div id="dev-agents" style="margin-top:4px"></div>
+        <small id="dev-ag-note" style="color:var(--text-dim);font-size:11px"></small></div>
+      <div id="dev-repos"></div>
+      <small id="dev-src" style="color:var(--text-dim);font-size:11px"></small>
+    </div>
+    <div class="dock">
+      <button id="dev-priv" class="btn">OCULTAR DETALHES</button>
+      <button id="dev-assist" class="btn">ASSISTENTE</button>
+    </div>
   </section>
 
   <!-- Game Mode -->
@@ -559,7 +596,7 @@
 
   // -- navegação: páginas visuais separadas do modo operacional
   var NAV = { page: null, stack: [], autoOpened: false, lastManual: 0, lastAuto: 0 };
-  var PAGES = ['home', 'assistant', 'monitor', 'game'];
+  var PAGES = ['home', 'assistant', 'monitor', 'game', 'dev'];
   function go(page, opts) {
     opts = opts || {};
     if (PAGES.indexOf(page) < 0 || page === NAV.page) return;
@@ -678,6 +715,7 @@
     drawHome();
   };
   handlers.mode = function (d) {
+    if (d.mode === 'developer' && S.mode && S.mode !== 'developer' && NAV.page !== 'dev') go('dev', { auto: true });
     if (d.mode) S.mode = d.mode;
     if (d.state && d.state.real) S.modes = d.state;
     S.modeBusy = null; drawHome();
@@ -702,6 +740,66 @@
   $('h-mic').onclick = function () { go('assistant', { auto: true }); $('mic-btn').onclick(); };
   setInterval(function () { if (NAV.page === 'home' && online()) B.refreshHome(); }, 10 * 60000);
   setInterval(function () { if (NAV.page === 'home' && S.clock && S.clock.length) drawHome(); }, 1000);
+
+  // -- Development Center
+  var AGENT_STATE = { working: 'trabalhando', idle: 'aguardando você', waiting_permission: 'PEDE PERMISSÃO',
+    waiting_input: 'PEDE RESPOSTA', ended: 'encerrada' };
+  var TOOL_NAME = { 'claude-code': 'Claude Code', codex: 'Codex' };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function drawDev(d) {
+    if (!d || d.ok === false) { $('dev-src').textContent = (d && d.message) || 'sem dados'; return; }
+    var box = $('dev-agents'); box.innerHTML = '';
+    var ags = d.agents || [];
+    $('dev-ag-n').textContent = ags.length ? ags.length + (ags.length === 1 ? ' sessão' : ' sessões') : '';
+    ags.forEach(function (a) {
+      var row = el('div', 'ag');
+      row.appendChild(el('div', 'dot ' + a.state));
+      var t = el('div', 't');
+      t.appendChild(el('b', 'priv', a.title || a.project || '(sem pasta)'));
+      t.appendChild(el('small', null, (TOOL_NAME[a.tool] || a.tool) + (a.model ? ' · ' + a.model : '') + ' · ' + fmtDur(a.runtime_s)));
+      row.appendChild(t);
+      row.appendChild(el('div', 'st' + (/^waiting/.test(a.state) ? ' alert' : ''), AGENT_STATE[a.state] || a.state));
+      box.appendChild(row);
+    });
+    $('dev-ag-note').textContent = ags.length ? 'Permissões são decididas no PC: o JARVIS só avisa.' :
+      'Nenhuma sessão. Ative os hooks do Claude Code/Codex (docs/DEV_CENTER.md).';
+    var rb = $('dev-repos'); rb.innerHTML = '';
+    (d.repos || []).forEach(function (r) {
+      var c = el('div', 'card');
+      var hd = el('div', 'hd'); hd.appendChild(el('span', null, (r.name || '').toUpperCase()));
+      hd.appendChild(el('span', null, r.ok ? (r.changed_files ? r.changed_files + ' alterados' : 'limpo') : 'erro'));
+      c.appendChild(hd);
+      c.appendChild(el('div', 'big priv', r.branch || '—')).style.fontSize = '20px';
+      var sync = [];
+      if (r.ahead) sync.push('↑' + r.ahead); if (r.behind) sync.push('↓' + r.behind);
+      c.appendChild(el('div', 'sub', (r.upstream ? r.upstream : 'sem upstream') + (sync.length ? '  ' + sync.join(' ') : '  em dia')));
+      (r.commits || []).slice(0, 3).forEach(function (cm) {
+        var line = el('div', 'cm'); line.appendChild(el('i', null, cm.hash));
+        line.appendChild(el('span', 'priv', cm.subject)); line.appendChild(el('span', null, ' · ' + cm.when));
+        c.appendChild(line);
+      });
+      var ci = r.ci;
+      if (ci && (ci.pr || ci.run)) {
+        var cil = el('div', 'ci');
+        if (ci.pr) cil.appendChild(el('span', null, 'PR #' + ci.pr.number + (ci.pr.isDraft ? ' (rascunho)' : '') +
+          (ci.pr.reviewDecision ? ' · ' + ci.pr.reviewDecision.toLowerCase().replace(/_/g, ' ') : '') + '   '));
+        if (ci.run) {
+          var concl = ci.run.conclusion, cls = concl === 'success' ? 'ok' : concl ? 'bad' : 'run';
+          cil.appendChild(el('span', cls, 'CI ' + (concl || ci.run.status)));
+        }
+        c.appendChild(cil);
+      }
+      rb.appendChild(c);
+    });
+    var src = d.sources || {};
+    $('dev-src').textContent = 'Fontes: git ' + (src.git ? 'OK' : 'ausente') + ' · GitHub CLI ' + (src.gh ? 'OK' : 'ausente') +
+      ' · cotas e tokens: sem interface pública';
+  }
+  handlers.dev = drawDev;
+  function setPrivate(on) { document.body.classList.toggle('private', on); $('dev-priv').textContent = on ? 'MOSTRAR DETALHES' : 'OCULTAR DETALHES'; }
+  setPrivate(B.prefGet('dev_private') === '1');
+  $('dev-priv').onclick = function () { var on = !document.body.classList.contains('private'); setPrivate(on); B.prefSet('dev_private', on ? '1' : '0'); };
+  $('dev-assist').onclick = function () { go('assistant'); };
 
   // -- Game Mode
   S.game = null;
@@ -862,7 +960,8 @@
   function openPc() { show('menu', false); $('pc-err').textContent = online() ? 'carregando…' : 'PC fora do ar'; go('monitor'); }
   function closePc() { goBack(); }
   // assinatura de telemetria só enquanto a página que usa estiver visível
-  window.onPage = function (page) { B.watch(ambient ? '' : page === 'monitor' || page === 'game' ? page : ''); };
+  var WATCHED = { monitor: 1, game: 1, dev: 1 };
+  window.onPage = function (page) { B.watch(ambient || !WATCHED[page] ? '' : page); };
 
   // -- timers e alarmes ativos (a contagem é local: o relógio é do próprio aparelho)
   S.clock = [];
@@ -960,6 +1059,7 @@
     home: '<path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" />',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />',
     note: '<path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h4" />',
+    code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />',
     game: '<rect x="2" y="7" width="20" height="11" rx="5" /><path d="M7 10v5M4.5 12.5h5" /><circle cx="16" cy="11.5" r="1" fill="currentColor" /><circle cx="18.5" cy="14" r="1" fill="currentColor" />'
   };
   var ic = document.querySelectorAll('[data-icon]');
@@ -1010,7 +1110,7 @@
     document.body.classList.toggle('ambient', on);
     document.body.classList.toggle('night', on && isNight());
     if (on && document.activeElement) document.activeElement.blur();
-    B.watch(!on && (NAV.page === 'monitor' || NAV.page === 'game') ? NAV.page : '');
+    B.watch(!on && WATCHED[NAV.page] ? NAV.page : '');
     if (B.setAmbient) B.setAmbient(on, isNight());
     shift();
   }
@@ -1047,6 +1147,12 @@
       if (B.prefGet('game_auto_open') !== '0' && NAV.page !== 'game' && !overlayOpenAny()) { wake(); go('game', { auto: true }); }
     }
     if (type === 'event' && data && data.type === 'game.ended' && NAV.page === 'game' && NAV.autoOpened) goBack();
+    if (type === 'event' && data && data.type === 'dev.attention') {
+      var ag = data.payload.agent || {};
+      note((TOOL_NAME[ag.tool] || 'Agente') + ' pede ' + (data.payload.reason || 'atenção') + ' no PC');
+      wake();
+      if (NAV.page !== 'game' && NAV.page !== 'dev' && !overlayOpenAny()) go('dev', { auto: true });
+    }
     if (type === 'speaking' && data && data.on) wake();
     if (type === 'event' && data && /^assistant\.(response|error)/.test(data.type)) wake();
     if (type === 'pair_confirm' || type === 'needs_pairing' || type === 'ring' || type === 'local') wake();

@@ -31,13 +31,14 @@ object VoiceLibrary {
         "standby" to "Modo standby ativado.",
         "research" to "Modo pesquisa ativado.",
     )
+    const val DEV_ATTENTION = "Um agente precisa da sua atenção no computador, senhor."
     const val BOOTING = "Iniciando o computador."
     const val PC_ONLINE = "Computador operacional."
 
     val PHRASES: List<String> = listOf(
         AT_YOUR_SERVICE, NOTE_SAVED, NO_NOTES, NO_TIMERS, NO_TIMERS_TO_CANCEL, NO_ALARMS_TO_CANCEL,
         TIMER_CANCELLED, ALARM_CANCELLED, TIME_UP, CORE_OFFLINE, CORE_FAILED,
-        MODE_FAILED, MODE_BLOCKS_LLM, BOOTING, PC_ONLINE,
+        MODE_FAILED, MODE_BLOCKS_LLM, BOOTING, PC_ONLINE, DEV_ATTENTION,
     ) + MODE_DONE.values
 
     /** Os trechos exatamente como o Speaker os pede (mesma divisão em frases). */

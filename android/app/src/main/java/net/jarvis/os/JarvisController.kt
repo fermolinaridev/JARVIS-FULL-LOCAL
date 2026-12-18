@@ -149,6 +149,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 if (voiceEnabled) speaker.speak(payload.optString("text"))
             }
             "assistant.cancelled", "assistant.error" -> activeRequest = null
+            "dev.attention" -> if (voiceEnabled) speaker.speak(VoiceLibrary.DEV_ATTENTION)
             "mode.changed" -> emit("mode", JSONObject().put("mode", payload.optString("mode"))
                 .put("state", payload.optJSONObject("state") ?: JSONObject()))
         }
@@ -250,30 +251,29 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     fun watchTelemetry(on: Boolean) = watch(if (on) "monitor" else "")
 
     fun watch(kind: String) {
-        telemetryOn = kind == "monitor" || kind == "game"
+        telemetryOn = kind in WATCH
         if (telemetryOn) telemetryKind = kind
         if (!telemetryOn || telemetryThread?.isAlive == true) return
         telemetryThread = Thread({
             while (telemetryOn) {
                 val c = client
-                val game = telemetryKind == "game"
+                val w = WATCH[telemetryKind] ?: break
                 if (c != null) {
                     try {
                         val t0 = System.nanoTime()
-                        val path = if (game) "/api/v1/telemetry/game" else "/api/v1/telemetry/system?detail=1&processes=1"
-                        val r = c.request("GET", path, timeoutMs = 3000)
+                        val r = c.request("GET", w.path, timeoutMs = 3000, readTimeoutMs = 8000)
                         val ms = (System.nanoTime() - t0) / 1_000_000
-                        val ev = if (game) "game_telemetry" else "telemetry"
+                        val ev = w.event
                         if (r.status == 200) r.json?.let {
                             // latência medida de verdade: ida e volta da requisição pelo transporte ativo
                             emit(ev, it.put("link", JSONObject().put("rtt_ms", ms).put("transport", c.transport ?: JSONObject.NULL)))
                         }
                         else emit(ev, JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
                     } catch (_: Exception) {
-                        emit(if (game) "game_telemetry" else "telemetry", JSONObject().put("ok", false).put("message", "PC fora do ar"))
+                        emit(w.event, JSONObject().put("ok", false).put("message", "PC fora do ar"))
                     }
                 }
-                try { Thread.sleep(if (game) 1000 else 2000) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(w.intervalMs) } catch (_: InterruptedException) { break }
             }
         }, "jarvis-telemetry").apply { isDaemon = true; start() }
     }
@@ -362,7 +362,16 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     fun deleteNote(index: Int) = notes.delete(index)
 
+    private class Watch(val path: String, val event: String, val intervalMs: Long)
+
     companion object {
+        /** O que cada página assina e com que frequência (só enquanto visível). */
+        private val WATCH = mapOf(
+            "monitor" to Watch("/api/v1/telemetry/system?detail=1&processes=1", "telemetry", 2000),
+            "game" to Watch("/api/v1/telemetry/game", "game_telemetry", 1000),
+            "dev" to Watch("/api/v1/dev", "dev", 5000),
+        )
+
         fun describe(seconds: Int): String {
             val h = seconds / 3600
             val m = (seconds % 3600) / 60

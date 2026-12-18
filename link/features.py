@@ -146,3 +146,34 @@ ROUTES.update({
     ("GET", "/api/v1/game/status"): (r_game_status, "telemetry", True),
     ("POST", "/api/v1/game/control"): (r_game_control, "actions", True),
 })
+
+
+# --- Development Center (fase 7) -------------------------------------------------------------
+
+MAX_HOOK_FIELDS = ("tool", "session_id", "event", "notification_type", "project", "model", "title", "source")
+
+
+def r_dev(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    h._json(200, svc.dev.snapshot())
+
+
+def r_dev_hook(h: "LinkHandler", svc: "LinkService", dev: Any, body: dict[str, Any], q: Any) -> None:
+    """Chamado por scripts/jarvis_dev_hook.py no próprio PC (hooks do Claude Code / notify do Codex).
+    Sem token de aparelho: usa a chave local link_data/dev_hook.key e só no listener 127.0.0.1."""
+    from .server import ApiError
+    if not svc._bucket("dev-hook", rate=20, burst=60).take():
+        raise ApiError(429, "rate_limited", "eventos demais")
+    if h.server.transport != "usb" or not svc.dev.hook_ok(h.headers.get("X-JARVIS-Hook")):
+        raise ApiError(401, "unauthorized", "chave do hook inválida")
+    clean = {k: body.get(k) for k in MAX_HOOK_FIELDS if isinstance(body.get(k), str)}
+    try:
+        svc.dev.hook(clean)
+    except ValueError as e:
+        raise ApiError(400, "bad_params", str(e)) from None
+    h._json(200, {"ok": True})
+
+
+ROUTES.update({
+    ("GET", "/api/v1/dev"): (r_dev, "telemetry", True),
+    ("POST", "/api/v1/dev/hook"): (r_dev_hook, None, False),
+})

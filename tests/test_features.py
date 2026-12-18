@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from link.modes import ModeManager  # noqa: E402
-from link.weather import WeatherService  # noqa: E402
+from link.weather import CityNotFound, WeatherService, describe, parse_request, use_shared  # noqa: E402
 from link_client import new_request_id  # noqa: E402
 from test_link import FakeCore, LinkTestBase  # noqa: E402
 
@@ -172,6 +172,81 @@ class WeatherTest(unittest.TestCase):
         self.assertNotIn("temperature_c", out)
 
 
+GEO = {"results": [
+    {"name": "Jundiaí", "admin1": "Rio Grande do Norte", "country": "Brasil", "country_code": "BR", "latitude": -5.0, "longitude": -35.0, "feature_code": "PPL"},
+    {"name": "Jundiaí", "admin1": "São Paulo", "country": "Brasil", "country_code": "BR", "latitude": -23.19, "longitude": -46.88,
+     "population": 443221, "feature_code": "PPLA2"}]}
+
+
+def fake_weather_fetch(url, params):
+    if "geocoding" in url:
+        return GEO if params["name"].lower().startswith("jundia") else {}
+    return WeatherTest.RAW
+
+
+class WeatherCityTest(unittest.TestCase):
+    def test_city_is_found_saved_and_reloaded(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("JARVIS_WEATHER_LAT", None)
+            p, seen = Path(d) / "weather.json", []
+            w = WeatherService(fetch=fake_weather_fetch, path=p, on_change=seen.append)
+            self.assertEqual(w.set_city("Jundiaí, São Paulo"), {"place": "Jundiaí", "region": "São Paulo"})
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(WeatherService(fetch=fake_weather_fetch, path=p).get()["place"], "Jundiaí")
+            with self.assertRaises(CityNotFound):
+                w.set_city("Xyz")
+            self.assertEqual(w.get()["place"], "Jundiaí")   # cidade errada não apaga a atual
+            p.write_text("{quebrado", encoding="utf-8")
+            self.assertFalse(WeatherService(fetch=fake_weather_fetch, path=p).get()["configured"])
+
+    def test_state_disambiguates_and_population_wins(self):
+        w = WeatherService(fetch=fake_weather_fetch)
+        self.assertEqual(w.find("jundiai")[3], "São Paulo")
+        for q in ("Jundiaí RN", "Jundiaí - RN", "Jundiaí no estado do Rio Grande do Norte"):
+            self.assertEqual(w.find(q)[3], "Rio Grande do Norte", q)
+
+    def test_spoken_never_invents(self):
+        w = WeatherService(fetch=fake_weather_fetch)
+        self.assertIn("24 graus", w.spoken("Jundiaí")["text"])
+        self.assertFalse(w.spoken("Xyz")["ok"])
+        self.assertIn("Só tenho a previsão", describe({**w.lookup("Jundiaí")}, "amanhã"))
+
+        def boom(url, params):
+            raise OSError("sem rede")
+        out = WeatherService(fetch=boom).spoken("Jundiaí")
+        self.assertFalse(out["ok"])
+        self.assertNotRegex(out["text"], r"\d")
+
+    def test_natural_requests(self):
+        for q, want in {
+            "Qual é o clima em Santos?": ("get", "Santos", ""),
+            "qual que é o clima de São José do Rio Preto": ("get", "São José do Rio Preto", ""),
+            "Jarvis, como está o tempo em Londres amanhã?": ("get", "Londres", "amanha"),
+            "vai chover em Campinas no sábado?": ("get", "Campinas", "no sabado"),
+            "em Santos, como está o tempo?": ("get", "Santos", ""),
+            "vai chover hoje?": ("get", "", "hoje"),
+            "qual o clima da minha cidade": ("get", "", ""),
+            "coloca o clima para Jundiaí, São Paulo": ("set", "Jundiaí, São Paulo", ""),
+            "muda a cidade do clima pra Campinas": ("set", "Campinas", ""),
+        }.items():
+            self.assertEqual(parse_request(q), want, q)
+        for q in ("qual a temperatura da CPU", "quanto tempo falta", "toca a música clima de rodeio", "timer de 10 minutos",
+                  "que tempo bom", "qual é o clima político no Brasil", "qual o tempo de vida de um gato", "abre o spotify",
+                  "coloca a previsão do tempo pra mim"):
+            self.assertIsNone(parse_request(q), q)
+
+    def test_brain_answers_without_llm(self):
+        import brain
+        from memory import Memory
+        use_shared(WeatherService(fetch=fake_weather_fetch))
+        self.addCleanup(use_shared, None)
+        b = brain.Brain.__new__(brain.Brain)
+        b.memory = mock.Mock(spec=Memory)
+        ev = list(b.think("qual o clima em Jundiaí?"))
+        self.assertEqual(ev[0]["name"], "get_weather")
+        self.assertIn("Jundiaí, São Paulo, faz 24 graus", ev[-1]["full_text"])
+
+
 class FeatureRoutesTest(LinkTestBase):
     def setUp(self) -> None:
         super().setUp()
@@ -233,6 +308,14 @@ class FeatureRoutesTest(LinkTestBase):
             st, out = c.request("GET", "/api/v1/weather")
         self.assertEqual(st, 200)
         self.assertFalse(out["configured"])
+
+    def test_weather_city_route(self):
+        c = self.paired()
+        self.svc.weather.fetch = fake_weather_fetch
+        st, out = c.request("POST", "/api/v1/weather/city", {"city": "Jundiaí, SP"})
+        self.assertEqual((st, out["place"], out["weather"]["temperature_c"]), (200, "Jundiaí", 24.3))
+        self.assertEqual(c.request("POST", "/api/v1/weather/city", {"city": "Xyz"})[0], 404)
+        self.assertEqual(c.request("POST", "/api/v1/weather/city", {"city": 5})[0], 400)
 
 
 if __name__ == "__main__":

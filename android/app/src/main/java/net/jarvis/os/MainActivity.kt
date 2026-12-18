@@ -85,6 +85,7 @@ class MainActivity : Activity() {
             }
         }
 
+        applyOrientation()
         web.webChromeClient = JarvisDialogs() // diálogos do HUD com título do JARVIS (PIN oculto)
 
         controller = JarvisController(applicationContext) { type, data -> deliver(type, data) }
@@ -164,6 +165,20 @@ class MainActivity : Activity() {
         if (requestCode != REQ_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startMic()
         else deliver("mic", JSONObject().put("state", "error").put("message", "sem permissão de microfone"))
+    }
+
+    /** Posição da tela: "portrait", "landscape" ou automática (segue o sensor, mesmo com a rotação do Android travada). */
+    private fun applyOrientation() {
+        requestedOrientation = when (uiPrefs.getString("orientation", "")) {
+            "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        immersive()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -353,6 +368,12 @@ class MainActivity : Activity() {
             if (mode in setOf("normal", "standby", "developer", "gaming", "research")) controller.setMode(mode)
         }
         @JavascriptInterface fun refreshHome() = controller.refreshHome()
+        @JavascriptInterface fun setWeatherCity(city: String) = controller.setWeatherCity(city)
+        @JavascriptInterface fun setOrientation(mode: String) {
+            if (mode !in setOf("auto", "portrait", "landscape")) return
+            uiPrefs.edit().putString("orientation", mode).apply()
+            runOnUiThread { applyOrientation() }
+        }
         @JavascriptInterface fun wakePc() = controller.wakePc()
         @JavascriptInterface fun offlineCache(): String = controller.offlineCache().toString()
         @JavascriptInterface fun layoutGet(): String = controller.layoutJson()

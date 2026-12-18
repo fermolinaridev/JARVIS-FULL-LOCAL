@@ -16,6 +16,7 @@ import ollama
 import requests
 
 from config import KEEP_ALIVE, MAX_TOOL_ITERATIONS, MODEL_NAME, NUM_CTX, OLLAMA_HOST, SYSTEM_PROMPT, THINK, USER_TITLE
+from link.weather import parse_request
 from memory import Memory
 from tools import TOOL_SCHEMAS, call_tool
 
@@ -99,6 +100,14 @@ class Brain:
                    .replace("í", "i") \
                    .replace("ó", "o").replace("ô", "o").replace("õ", "o") \
                    .replace("ú", "u").replace("ç", "c")
+
+        # ---- CLIMA ---- (antes do resto: o nome da cidade pode conter qualquer palavra)
+        weather = parse_request(user_input)
+        if weather is not None:
+            op, city, day = weather
+            if op == "set":
+                return self._exec_weather("set_weather_city", {"city": city})
+            return self._exec_weather("get_weather", {"city": city, "day": day})
 
         # ---- VOLUME ----
         if re.search(r"\b(aumenta|sobe|levanta|sube|incrementa)\b.*\bvolume\b|\bmais alto\b|\bvolume.*(mais alto|aumenta|sobe)", norm):
@@ -186,6 +195,17 @@ class Brain:
             yield {"type": "token", "text": ch}
         yield {"type": "assistant_end", "full_text": confirm_msg}
         self.memory.add_message("assistant", confirm_msg)
+
+    def _exec_weather(self, tool_name: str, args: dict) -> Iterator[dict]:
+        """A frase vem pronta da ferramenta: o LLM não tem como inventar a temperatura."""
+        yield {"type": "tool_call", "name": tool_name, "args": args}
+        result = call_tool(tool_name, args)
+        yield {"type": "tool_result", "name": tool_name, "result": result}
+        msg = json.loads(result).get("text") or f"Não consegui consultar o clima agora, {USER_TITLE}."
+        yield {"type": "assistant_start"}
+        yield {"type": "token", "text": msg}
+        yield {"type": "assistant_end", "full_text": msg}
+        self.memory.add_message("assistant", msg)
 
     def _exec_spotify_play(self, query: str) -> Iterator[dict]:
         """Spotify search + auto-play: abre busca, espera carregar, dá play."""

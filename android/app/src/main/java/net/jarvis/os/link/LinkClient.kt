@@ -239,6 +239,13 @@ class LinkClient(transports: List<Transport>, val pin: String, @Volatile var tok
         return if (r.status == 200) r.json else null
     }
 
+    /** Cidade padrão do clima. Repetir o mesmo pedido não muda nada, então pode ser reenviado. */
+    fun setWeatherCity(city: String): JSONObject {
+        val r = request("POST", "/api/v1/weather/city", JSONObject().put("city", city), readTimeoutMs = 20_000)
+        if (r.status != 200) throw IOException(describe(r))
+        return r.json ?: throw IOException(describe(r))
+    }
+
     /** Manda notas pendentes; devolve os ids que o Core confirmou. */
     fun syncNotes(notes: org.json.JSONArray): List<String> {
         val r = request("POST", "/api/v1/notes/sync", JSONObject().put("notes", notes))

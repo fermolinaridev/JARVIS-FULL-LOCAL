@@ -214,6 +214,25 @@ def get_current_time() -> dict[str, str]:
     }
 
 
+# --- Clima ------------------------------------------------------------------
+
+def get_weather(city: str = "", day: str = "") -> dict[str, Any]:
+    from link.weather import shared
+    return shared().spoken(str(city or ""), str(day or ""))
+
+
+def set_weather_city(city: str) -> dict[str, Any]:
+    from link.weather import CityNotFound, shared
+    try:
+        p = shared().set_city(str(city))
+    except CityNotFound:
+        return {"ok": False, "text": f"Não encontrei a cidade {city}."}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "text": "Não consegui consultar o serviço de clima agora."}
+    where = p["place"] + (f", {p['region']}" if p["region"] else "")
+    return {"ok": True, "text": f"Clima definido para {where}.", **p}
+
+
 # --- Memória ----------------------------------------------------------------
 
 def remember(key: str, value: str) -> dict[str, Any]:
@@ -804,6 +823,11 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     _fn("list_directory", "Lista o conteúdo de um diretório.",
         {"path": {"type": "string", "default": "."}}),
     _fn("get_current_time", "Data e hora atuais."),
+    _fn("get_weather", "Clima atual e previsão de até 7 dias de qualquer cidade. Sem `city`, usa a cidade do usuário.",
+        {"city": {"type": "string", "description": "Cidade, com estado ou país se souber (ex: 'Santos, SP')"},
+         "day": {"type": "string", "description": "hoje, amanhã, depois de amanhã ou dia da semana"}}),
+    _fn("set_weather_city", "Troca a cidade padrão do clima. Só quando o usuário pedir para mudar.",
+        {"city": {"type": "string"}}, ["city"]),
     _fn("remember", "Armazena um fato persistente sobre o usuário.",
         {"key": {"type": "string"}, "value": {"type": "string"}}, ["key", "value"]),
     _fn("recall", "Recupera um fato pela chave.",
@@ -884,6 +908,8 @@ TOOL_REGISTRY: dict[str, Callable[..., Any]] = {
     "read_file": read_file,
     "list_directory": list_directory,
     "get_current_time": get_current_time,
+    "get_weather": get_weather,
+    "set_weather_city": set_weather_city,
     "remember": remember,
     "recall": recall,
     "list_facts": list_facts,

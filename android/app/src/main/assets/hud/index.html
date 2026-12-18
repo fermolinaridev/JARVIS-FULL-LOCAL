@@ -146,8 +146,8 @@
   .tile .sub.dim { color: #4f8a8e; }
   .tile.na .big { color: #4f8a8e; font-size: 18px; }
   .modes { display: flex; gap: 6px; flex-wrap: wrap; }
-  .mode { flex: 1 1 18%; min-width: 58px; height: 40px; border-radius: 10px; border: 1px solid var(--accent-bd);
-    background: none; color: #8fc9cc; font-family: inherit; font-size: 11px; letter-spacing: 1px; }
+  .mode { flex: 1 1 18%; min-width: 58px; padding: 0; height: 40px; border-radius: 10px; border: 1px solid var(--accent-bd);
+    background: none; color: #8fc9cc; font-family: inherit; font-size: 11px; letter-spacing: 0; }
   .mode.on { color: #001214; background: var(--accent); border-color: var(--accent); }
   .mode.busy { opacity: .5; }
   .ag-row { display: flex; gap: 8px; font-size: 13px; color: #dffcff; padding: 3px 0; }
@@ -275,6 +275,92 @@
   body.night #a-clock { color: #8a4a18; }
   body.night #a-date, body.night #a-status { color: #4a2a10; }
   body.night #a-reactor { border-color: #3a2008; box-shadow: none; }
+  #w-days { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+  .wd { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--panel-bd); font-size: 14px; color: var(--text-bright); }
+  .wd b { font-weight: normal; color: var(--gold); flex: 0 0 74px; }
+  .wd span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wd i { font-style: normal; white-space: nowrap; }
+  #menu, #notes, #weather { overflow-y: auto; }
+  .cols { display: flex; flex-direction: column; gap: 10px; }
+  #menu { justify-content: flex-start; }
+
+  /* Celular deitado: pouca altura, muita largura. Só reorganiza; o desenho é o mesmo. */
+  @media (orientation: landscape) {
+    header { padding: 6px 16px 2px; }
+    .page.on { min-width: 0; }
+    .dock { padding: 6px 12px 8px; }
+    .dock .btn { height: 42px; }
+
+    #page-home.on { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr auto; }
+    #page-home > * { min-width: 0; }
+    #hclock { grid-column: 1; grid-row: 2; font-size: 70px; line-height: 1.1; margin: 0; }
+    #hdate { grid-column: 1; grid-row: 3; margin: 0; font-size: 12px; letter-spacing: 1px; }
+    #page-home .dock { grid-column: 1; grid-row: 5; padding-right: 0; }
+    #page-home .dock .btn:not(.icon) { font-size: 13px; padding: 0 6px; letter-spacing: 0; }
+    .home-body { grid-column: 2; grid-row: 1 / -1; padding: 4px 12px 10px; gap: 8px; }
+    .home-body .grid2 { gap: 8px; }
+    .home-body .tile { padding: 7px 12px; }
+    .home-body .tile .big { font-size: 22px; margin: 2px 0 0; }
+    .shortcuts { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .sc { height: 52px; font-size: 9px; letter-spacing: 0; }
+
+    #page-assistant.on { display: grid; grid-template-columns: 240px minmax(0, 1fr);
+      grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto; }
+    #clock { grid-column: 1; grid-row: 1; font-size: 44px; margin: 0; }
+    #date { grid-column: 1; grid-row: 2; font-size: 12px; }
+    #reactor-wrap { grid-column: 1; grid-row: 3; padding: 10px 0 6px; }
+    #reactor { width: 130px; height: 130px; }
+    .ring.r2 { inset: 14px; } .ring.r3 { inset: 28px; } .core { inset: 47px; }
+    #status { grid-column: 1; grid-row: 4; font-size: 12px; letter-spacing: 2px; }
+    #timers { grid-column: 1; grid-row: 5 / -1; align-content: flex-start; overflow-y: auto; padding-top: 6px; }
+    #log { grid-column: 2; grid-row: 1 / 6; min-height: 0; padding: 6px 16px; }
+    #quick { grid-column: 2; grid-row: 6; padding: 4px 10px; }
+    #bar { grid-column: 2; grid-row: 7; padding: 4px 12px 8px; }
+
+    .cols { display: block; column-count: 2; column-gap: 10px; }
+    .cols > *, #dev-repos > * { break-inside: avoid; margin-bottom: 10px; }
+    .cols > small { display: block; }
+    #pc-err:empty { display: none; }
+    .media-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+
+    .cgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+
+    #page-game.on { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 6px 14px;
+      grid-template-rows: auto auto auto minmax(30px, 1fr) auto auto; }
+    .g-top { grid-column: 1 / -1; grid-row: 1; padding-bottom: 3px; }
+    .g-fps { grid-column: 1; grid-row: 2; padding: 0; }
+    #g-fps { font-size: 92px; }
+    .g-fps small { font-size: 10px; }
+    #g-lows { grid-column: 1; grid-row: 3; }
+    #g-graph { grid-column: 1; grid-row: 4; height: 100%; min-height: 0; }
+    #g-metrics { grid-column: 2; grid-row: 2 / 5; grid-template-columns: repeat(4, 1fr); align-content: start; }
+    .g-k { padding: 3px 8px; }
+    #g-empty { grid-column: 2; grid-row: 4; align-self: end; padding: 0; font-size: 12px; }
+    .g-note { grid-column: 1 / -1; grid-row: 5; }
+    .g-sp { display: none; }
+    .g-ctl { grid-column: 1 / -1; grid-row: 6; grid-template-columns: repeat(6, 1fr) 2fr 2fr; padding-bottom: 8px; }
+    .g-ctl button { height: 38px; }
+    .g-ctl button.wide { grid-column: auto; font-size: 10px; }
+
+    body.p-night header { position: absolute; }
+    #n-inner { gap: 4px; }
+    #n-clock { font-size: 104px; }
+    .n-line { min-height: 0; } .n-dim { min-height: 0; }
+    .n-btns { margin-top: 12px; }
+
+    .overlay { padding: 16px 28px; gap: 10px; overflow-y: auto; }
+    #menu.show { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+    #menu h2, #menu small { grid-column: 1 / -1; }
+    #notes-list { max-height: none; }
+    #pair, #confirm { justify-content: flex-start; }
+    #ring-stop { height: 70px; }
+  }
+  /* Deitado com o teclado aberto: só a conversa e o campo de texto. */
+  @media (orientation: landscape) and (max-height: 230px) {
+    header, #quick, #reactor-wrap, #date { display: none; }
+    #page-assistant.on { grid-template-columns: 0 minmax(0, 1fr); }
+    #clock, #status, #timers { visibility: hidden; }
+  }
 </style>
 </head>
 <body>
@@ -430,13 +516,13 @@
 
   <!-- Development Center -->
   <section id="page-dev" class="page">
-    <div class="dev-body">
+    <div class="dev-body"><div class="cols">
       <div class="card"><div class="hd"><span>AGENTES</span><span id="dev-ag-n"></span></div>
         <div id="dev-agents" style="margin-top:4px"></div>
         <small id="dev-ag-note" style="color:var(--text-dim);font-size:11px"></small></div>
       <div id="dev-repos"></div>
       <small id="dev-src" style="color:var(--text-dim);font-size:11px"></small>
-    </div>
+    </div></div>
     <div class="dock">
       <button id="dev-priv" class="btn">OCULTAR DETALHES</button>
       <button id="dev-assist" class="btn">ASSISTENTE</button>
@@ -469,7 +555,7 @@
     </div>
     <div id="g-empty"></div>
     <div class="g-note" id="g-note"></div>
-    <div style="flex:1"></div>
+    <div class="g-sp" style="flex:1"></div>
     <div class="g-ctl">
       <button data-a="volume.down" data-p='{"steps":4}' data-icon="voldown" class="q" aria-label="Baixar volume"></button>
       <button data-a="volume.up" data-p='{"steps":4}' data-icon="volup" class="q" aria-label="Aumentar volume"></button>
@@ -486,6 +572,7 @@
   <section id="page-monitor" class="page">
     <div class="mon-body" id="pc">
       <div id="pc-err"></div>
+      <div class="cols">
       <div class="card" id="c-gpu">
         <div class="hd"><span>GPU</span><span id="gpu-name">—</span></div>
         <div class="big" id="gpu-use">—</div>
@@ -517,6 +604,7 @@
       <div class="card"><div class="hd"><span>PROCESSOS · CPU</span></div><div class="procs" id="cpu-procs"></div></div>
       <small id="pc-uptime"></small>
       <small id="pc-na" style="color:var(--text-dim)"></small>
+      </div>
     </div>
     <div class="dock"><button id="pc-close" class="btn">VOLTAR</button></div>
   </section>
@@ -553,6 +641,7 @@
     <button id="notes-btn" class="btn menu-item">NOTAS DO APARELHO</button>
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
     <button id="night-cfg" class="btn menu-item">MODO NOTURNO: 22:00–07:00</button>
+    <button id="orient-btn" class="btn menu-item">TELA: AUTOMÁTICA</button>
     <button id="kiosk-btn" class="btn menu-item">MODO QUIOSQUE: DESLIGADO</button>
     <button id="owner-btn" class="btn danger menu-item" style="display:none">DEVOLVER O APARELHO (REMOVER DEVICE OWNER)</button>
     <button id="auto-btn" class="btn menu-item">ABRIR AO LIGAR O APARELHO: SIM</button>
@@ -560,6 +649,15 @@
     <button id="settings-btn" class="btn menu-item">CONFIGURAÇÕES DO ANDROID</button>
     <button id="unpair-btn" class="btn danger menu-item">DESPAREAR ESTE APARELHO</button>
     <button id="menu-close" class="btn menu-item">FECHAR</button>
+  </div>
+
+  <!-- Clima -->
+  <div id="weather" class="overlay">
+    <h2 id="wx-title">CLIMA</h2>
+    <p id="wx-now"></p>
+    <div id="w-days"></div>
+    <small>Outra cidade? Pergunte: “qual o clima em Santos?”</small>
+    <div class="row"><button id="wx-city" class="btn">TROCAR CIDADE</button><button id="wx-close" class="btn">FECHAR</button></div>
   </div>
 
   <!-- Notas locais -->
@@ -755,11 +853,11 @@
     // clima
     var w = S.weather, tw = $('t-weather');
     if (!online() && !w) { tw.className = 'tile na'; $('w-temp').textContent = 'indisponível'; $('w-desc').textContent = 'vem pelo PC'; }
-    else if (w && w.configured === false) { tw.className = 'tile na'; $('w-temp').textContent = 'não configurado'; $('w-desc').textContent = 'defina a cidade no PC'; }
+    else if (w && w.configured === false) { tw.className = 'tile na'; $('w-temp').textContent = 'não configurado'; $('w-desc').textContent = 'toque para escolher a cidade'; }
     else if (w && w.ok === false) { tw.className = 'tile na'; $('w-temp').textContent = 'indisponível'; $('w-desc').textContent = w.message || ''; }
     else if (w) {
       tw.className = 'tile';
-      $('w-temp').textContent = n(w.temperature_c, '°C', 0) + (w.feels_like_c != null ? '  ·  sens. ' + n(w.feels_like_c, '°', 0) : '');
+      $('w-temp').textContent = n(w.temperature_c, '°C', 0);
       var d0 = (w.days || [])[0] || {};
       $('w-desc').textContent = (w.description || '') + (d0.min_c != null ? '  ' + n(d0.min_c, '°', 0) + ' / ' + n(d0.max_c, '°', 0) : '') +
         (d0.rain_percent != null ? '  · chuva ' + d0.rain_percent + '%' : '');
@@ -835,6 +933,49 @@
     if (d.agenda) S.agenda = d.agenda;
     drawHome();
   };
+  // -- clima: previsão e troca da cidade padrão
+  function drawWeather() {
+    var w = S.weather && S.weather.ok !== false && S.weather.configured ? S.weather : null;
+    if (!w) { try { w = JSON.parse(B.offlineCache()).weather; } catch (e) {} }
+    var box = $('w-days'); box.innerHTML = '';
+    $('wx-title').textContent = 'CLIMA' + (w && w.place ? ' · ' + w.place.toUpperCase() : '');
+    if (!w) { $('wx-now').textContent = 'Escolha a cidade para ver o clima.'; return; }
+    $('wx-now').textContent = n(w.temperature_c, '°C', 0) + ' · ' + (w.description || '') + ' · sensação ' + n(w.feels_like_c, '°', 0) +
+      ' · umidade ' + n(w.humidity_percent, '%', 0) + ' · vento ' + n(w.wind_kmh, ' km/h', 0) + (online() ? '' : ' (última leitura)');
+    (w.days || []).forEach(function (d, i) {
+      var p = String(d.date).split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
+      var row = document.createElement('div'); row.className = 'wd';
+      [['b', i === 0 ? 'hoje' : i === 1 ? 'amanhã' : DIAS[dt.getDay()]], ['span', d.description || ''],
+       ['i', (d.rain_percent != null ? d.rain_percent + '%  ' : '') + n(d.min_c, '°', 0) + ' / ' + n(d.max_c, '°', 0)]].forEach(function (c) {
+        var el = document.createElement(c[0]); el.textContent = c[1]; row.appendChild(el);
+      });
+      box.appendChild(row);
+    });
+  }
+  function askCity() {
+    var c = prompt('Cidade do clima (ex.: Jundiaí, São Paulo):', '');
+    if (c == null || c.trim().length < 2) return;
+    $('wx-now').textContent = 'Procurando ' + c.trim() + '…';
+    B.setWeatherCity(c.trim());
+  }
+  handlers.weather_city = function (d) {
+    if (d.ok) { S.weather = d.weather; drawHome(); }
+    drawWeather();
+    if (!d.ok) alert(d.message || 'Não consegui trocar a cidade');
+  };
+  $('t-weather').onclick = function () { drawWeather(); show('weather', true); if (S.weather && S.weather.configured === false) askCity(); };
+  $('wx-city').onclick = askCity;
+  $('wx-close').onclick = function () { show('weather', false); };
+  // -- posição da tela
+  var ORIENT = [['auto', 'AUTOMÁTICA'], ['portrait', 'SEMPRE EM PÉ'], ['landscape', 'SEMPRE DEITADA']];
+  function orientIndex() {
+    var v = ''; try { v = B.prefGet('orientation'); } catch (e) {}
+    for (var i = 0; i < ORIENT.length; i++) if (ORIENT[i][0] === v) return i;
+    return 0;
+  }
+  function orientLabel() { $('orient-btn').textContent = 'TELA: ' + ORIENT[orientIndex()][1]; }
+  $('orient-btn').onclick = function () { B.setOrientation(ORIENT[(orientIndex() + 1) % ORIENT.length][0]); orientLabel(); };
+  orientLabel();
   handlers.mode = function (d) {
     if (d.mode === 'developer' && S.mode && S.mode !== 'developer' && NAV.page !== 'dev') go('dev', { auto: true });
     if (d.mode) S.mode = d.mode;
@@ -890,7 +1031,9 @@
     $('n-wol').style.display = online() ? 'none' : '';
   }
   function nightShift() {
-    var dx = Math.round((Math.random() * 2 - 1) * 14), dy = Math.round((Math.random() * 2 - 1) * 50);
+    // deitado sobra pouca altura: o passeio anti burn-in nunca corta o conteúdo
+    var room = Math.max(0, Math.min(50, (window.innerHeight - $('n-inner').offsetHeight) / 2 - 4));
+    var dx = Math.round((Math.random() * 2 - 1) * 14), dy = Math.round((Math.random() * 2 - 1) * room);
     $('n-inner').style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
   }
   function armNightOff() {   // "tela apagada": preto total depois de N minutos; toque reativa
@@ -1386,6 +1529,7 @@
     back: function () {
       if ($('ring').className.indexOf('show') >= 0) { B.stopRinging(); show('ring', false); }
       else if ($('notes').className.indexOf('show') >= 0) show('notes', false);
+      else if ($('weather').className.indexOf('show') >= 0) show('weather', false);
       else if ($('menu').className.indexOf('show') >= 0) show('menu', false);
       else if ($('confirm').className.indexOf('show') >= 0) B.confirmPairing(false);
       else if (NAV.page !== 'home') goBack();

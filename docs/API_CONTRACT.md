@@ -157,7 +157,8 @@ Detalhes: `DEV_CENTER.md`.
 |---|---|---|
 | `GET /api/v1/modes` | qualquer | `{mode, label, previous, available, llm_allowed, speech_allowed, real:{llm_loaded, ollama_models, tts_loaded}}` |
 | `POST /api/v1/modes/set` | `actions` | `{"request_id", "mode"}` → idem + `effects`; repetir o `request_id` não reaplica |
-| `GET /api/v1/weather` | qualquer | Open-Meteo; `{configured:false}` sem `JARVIS_WEATHER_LAT/LON` |
+| `GET /api/v1/weather` | qualquer | Open-Meteo, 7 dias, da cidade padrão; `{configured:false}` sem cidade |
+| `POST /api/v1/weather/city` | `assistant` | `{city:"Jundiaí, São Paulo"}` troca a cidade padrão; 404 `city_not_found`; evento `weather.changed` |
 | `GET /api/v1/agenda` | `assistant` | próximos compromissos e últimas notas do Core |
 | `POST /api/v1/notes/sync` | `assistant` | `{"notes":[{id, text, ts}]}` (até 50) → `{accepted, created}`; deduplica pelo `id` |
 

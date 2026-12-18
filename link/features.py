@@ -46,6 +46,22 @@ def r_weather(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q:
     h._json(200, svc.weather.get())
 
 
+def r_weather_city(h: "LinkHandler", svc: "LinkService", dev: "Device", body: dict[str, Any], q: Any) -> None:
+    """Troca a cidade padrão do clima. Repetir o mesmo pedido não muda nada: dispensa request_id."""
+    from .server import ApiError
+    from .weather import MAX_CITY, CityNotFound
+    city = body.get("city")
+    if not isinstance(city, str) or not 2 <= len(city.strip()) <= MAX_CITY:
+        raise ApiError(400, "bad_field", "'city' precisa ser o nome de uma cidade")
+    try:
+        place = svc.weather.set_city(city)
+    except CityNotFound:
+        raise ApiError(404, "city_not_found", f"não encontrei a cidade '{city.strip()}'") from None
+    except Exception:  # noqa: BLE001
+        raise ApiError(502, "weather_unavailable", "não consegui consultar o serviço de clima") from None
+    h._json(200, {"ok": True, **place, "weather": svc.weather.get()})
+
+
 def _store(svc: "LinkService") -> Any:
     from .server import ApiError
     getter = getattr(svc.core, "notes_store", None)
@@ -98,6 +114,7 @@ ROUTES = {
     ("GET", "/api/v1/modes"): (r_modes, None, True),
     ("POST", "/api/v1/modes/set"): (r_modes_set, "actions", True),
     ("GET", "/api/v1/weather"): (r_weather, None, True),
+    ("POST", "/api/v1/weather/city"): (r_weather_city, "assistant", True),
     ("GET", "/api/v1/agenda"): (r_agenda, "assistant", True),
     ("POST", "/api/v1/notes/sync"): (r_notes_sync, "assistant", True),
 }

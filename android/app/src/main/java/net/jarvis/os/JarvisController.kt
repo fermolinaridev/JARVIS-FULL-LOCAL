@@ -158,6 +158,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             "assistant.cancelled", "assistant.error" -> activeRequest = null
             "dev.attention" -> if (voiceEnabled) speaker.speak(VoiceLibrary.DEV_ATTENTION)
             "layout.changed" -> io.execute { syncLayout() }
+            "weather.changed" -> io.execute { loadHome() }
             "mode.changed" -> emit("mode", JSONObject().put("mode", payload.optString("mode"))
                 .put("state", payload.optJSONObject("state") ?: JSONObject()))
         }
@@ -414,6 +415,21 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     }
 
     fun refreshHome() = io.execute { loadHome() }
+
+    /** Troca a cidade padrão do clima no Core. O HUD recebe "weather_city" com o resultado. */
+    fun setWeatherCity(city: String) {
+        val name = city.trim().take(80)
+        if (name.length < 2) return
+        val c = client
+        if (c == null || !coreOnline()) {
+            emit("weather_city", JSONObject().put("ok", false).put("message", "O PC está fora do ar: a busca da cidade passa por ele."))
+            return
+        }
+        io.execute {
+            val out = runCatching { c.setWeatherCity(name) }.getOrElse { JSONObject().put("ok", false).put("message", it.message ?: "falhou") }
+            emit("weather_city", out)
+        }
+    }
 
     private val localPrefs = context.getSharedPreferences("jarvis_local", Context.MODE_PRIVATE)
 

@@ -9,7 +9,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 | 1 — Auditoria e referência | **Concluída**: `PROJECT_AUDIT.md`, `PHONEBOX_RESEARCH.md`, `ARCHITECTURE.md`, `API_CONTRACT.md` |
 | 2 — JARVIS Link | **Concluído pelo USB** (Core + app no A20); falta o Wi-Fi real |
 | 3 — Base Android | **MVP em uso no A20**; faltam QR, palavra de ativação, Room, APK de release |
-| 4 — Assistant e Command Center | **Concluída** (22c050c): modos com estado real, clima (falta a cidade), agenda, sync de notas |
+| 4 — Assistant e Command Center | **Concluída** (22c050c): modos com estado real, clima de qualquer cidade, agenda, sync de notas |
 | 5 — System Monitor | **Concluída** (07d5a05; coleta de processos 100× mais barata na fase 12). CPU temp só com LibreHardwareMonitor |
 | 6 — Game Mode | **Concluída** (eaec121, 287c0e4): FPS pelo PresentMon no A20; falta conferir com um jogo real; FrameView não integrado |
 | 7 — Development Center | **Concluída** (f4a811d); hooks não instalados nas suas configs |

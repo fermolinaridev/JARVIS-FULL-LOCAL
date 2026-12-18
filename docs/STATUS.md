@@ -13,6 +13,10 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
 3. Voz/texto sem PC: timers, alarmes, notas, hora, "modo gamer", "tocar música no celular", "boa noite",
    "ligue meu computador".
 4. Editor de painéis no PC: `http://127.0.0.1:<porta do HUD>/editor` (fixe a porta com `JARVIS_PORT=8765`).
+   **Clima:** Jundiaí é a cidade padrão (`link_data/weather.json`). Trocar: tocar no cartão do clima ou dizer "muda o
+   clima para Santos". Perguntar: "qual o clima em Londres amanhã?" (até 7 dias, sem LLM, precisa do PC). O nome da
+   cidade vai para o Open-Meteo.
+   **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
 
 ## Feito nesta rodada (fases 4–12)
@@ -36,12 +40,12 @@ venv\Scripts\python.exe -m unittest discover -s tests
 cd android; .\gradlew.bat testDebugUnitTest
 ```
 
-Python: 139 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
+Python: 145 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
 Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado está no doc de cada fase.
 
 ## Precisa de você
 
-1. **Clima:** cidade/coordenadas (`JARVIS_WEATHER_LAT`/`JARVIS_WEATHER_LON`).
+1. **Girar o A20 de verdade:** as telas deitadas foram conferidas forçando a posição pelo menu, não virando o aparelho.
 2. **Sensores:** FPS e temperatura/clock/potência da CPU funcionando no A20 (2026-12-18). Falta rodar o atalho
    "JARVIS - liberar sensores" mais uma vez para ligar a **senha do LHM** (`TELEMETRY.md`), e de novo após
    cada reinício do PC. Falta também testar o FPS com um jogo real.

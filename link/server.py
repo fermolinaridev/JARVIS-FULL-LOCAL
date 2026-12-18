@@ -39,7 +39,7 @@ from .media import MediaSessions
 from .layouts import LayoutStore
 from .modes import ModeManager
 from .sysmon import SystemSampler
-from .weather import WeatherService
+from .weather import WeatherService, use_shared
 from .store import AuditLog, Device, DeviceStore, Pairing, TokenBucket, ensure_certificate, restrict_dir
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -696,7 +696,9 @@ class LinkService:
         self.hub = EventHub(self.epoch)
         self.registry = RequestRegistry()
         self.assistant = AssistantManager(self)
-        self.weather = WeatherService()
+        self.weather = WeatherService(path=self.data_dir / "weather.json",
+                                      on_change=lambda p: self.publish_all("weather.changed", {"place": p["place"]}))
+        use_shared(self.weather)  # as ferramentas do assistente usam a mesma cidade e o mesmo cache
         self.modes = ModeManager(core, data_dir=self.data_dir, on_change=self._mode_changed, log=self.log)
         self.game = GameManager(self.modes, publish=self.publish_all, data_dir=self.data_dir, log=self.log)
         self.dev = DevCenter(self.data_dir, publish=self.publish_all, log=self.log)
@@ -839,7 +841,7 @@ class LinkService:
                 "assistant_audio_upload": False,  # STT no Core ainda não existe
                 "speech": bool(tts) and not tts.get("error"),
                 "telemetry_system": True, "telemetry_gpu": True,
-                "modes": True, "weather": WeatherService.config() is not None,
+                "modes": True, "weather": self.weather.config() is not None,
                 "agenda": True, "notes_sync": True, "telemetry_game": True, "development": True, "media_sessions": self.media.available, "layouts": True, "dashboard_sync": False, "sync": False,
             },
             "actions": actions.catalog() if "actions" in dev.scopes else [],

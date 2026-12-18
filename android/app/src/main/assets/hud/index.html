@@ -824,6 +824,7 @@
       NAV.lastAuto = Date.now();
     } else NAV.lastManual = Date.now();
     if (NAV.page && !opts.replace) { NAV.stack.push(NAV.page); if (NAV.stack.length > 10) NAV.stack.shift(); }
+    var from = NAV.page;   // a pilha não serve: voltar já a desempilhou
     NAV.autoOpened = !!opts.auto;
     NAV.page = page;
     for (var i = 0; i < PAGES.length; i++) {
@@ -831,7 +832,7 @@
     }
     document.body.className = document.body.className.replace(/\bp-\w+/g, '').trim() + ' p-' + page;
     $('back-home').style.display = page === 'home' ? 'none' : '';
-    if (window.onPage) window.onPage(page, NAV.stack[NAV.stack.length - 1]);
+    if (window.onPage) window.onPage(page, from);
   }
   function goBack() {
     var prev = NAV.stack.pop() || 'home';

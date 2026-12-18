@@ -163,6 +163,17 @@ class MainActivity : Activity() {
         @JavascriptInterface fun confirmPairing(accept: Boolean) = controller.confirmPairing(accept)
         @JavascriptInterface fun unpair() = controller.unpair()
         @JavascriptInterface fun retry() = controller.nudge()
+
+        /** Modo ambiente: brilho baixo (noite: mínimo). Fora dele, volta ao brilho do sistema. */
+        @JavascriptInterface fun setAmbient(on: Boolean, night: Boolean) = runOnUiThread {
+            val lp = window.attributes
+            lp.screenBrightness = when {
+                !on -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                night -> 0.01f
+                else -> 0.15f
+            }
+            window.attributes = lp
+        }
     }
 
     private companion object {

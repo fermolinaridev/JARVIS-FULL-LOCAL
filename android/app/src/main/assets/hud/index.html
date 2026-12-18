@@ -88,6 +88,20 @@
   .row .btn { flex: 1; height: 48px; }
   .err { color: var(--danger); font-size: 13px; min-height: 18px; }
   .menu-item { height: 50px; text-align: left; }
+
+  /* Modo ambiente: anti burn-in do AMOLED (preto puro = pixel apagado) */
+  #ambient { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
+    align-items: center; justify-content: center; z-index: 20; }
+  #a-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; transition: transform 2s ease; }
+  body.ambient #ambient { display: flex; }
+  #a-clock { font-size: 96px; color: var(--gold); letter-spacing: 4px; }
+  #a-date { font-size: 16px; color: var(--gold-dim); letter-spacing: 3px; }
+  #a-reactor { width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--gold-deep); margin-top: 18px;
+    box-shadow: inset 0 0 10px rgba(240,168,48,0.25); }
+  #a-status { font-size: 12px; color: var(--gold-deep); letter-spacing: 2px; min-height: 16px; }
+  body.night #a-clock { color: #8a4a18; }
+  body.night #a-date, body.night #a-status { color: #4a2a10; }
+  body.night #a-reactor { border-color: #3a2008; box-shadow: none; }
 </style>
 </head>
 <body>
@@ -153,6 +167,14 @@
     <button id="menu-close" class="btn menu-item">FECHAR</button>
   </div>
 
+  <!-- Modo ambiente -->
+  <div id="ambient"><div id="a-inner">
+    <div id="a-clock">--:--</div>
+    <div id="a-date"></div>
+    <div id="a-reactor"></div>
+    <div id="a-status"></div>
+  </div></div>
+
 <script>
 (function () {
   'use strict';
@@ -169,6 +191,8 @@
     var d = new Date();
     $('clock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
     $('date').textContent = DIAS[d.getDay()] + ' · ' + d.getDate() + ' ' + MESES[d.getMonth()];
+    $('a-clock').textContent = $('clock').textContent;
+    $('a-date').textContent = $('date').textContent;
   }
   tick(); setInterval(tick, 1000);
 
@@ -286,6 +310,49 @@
   $('retry-btn').onclick = function () { B.retry(); show('menu', false); };
   $('unpair-btn').onclick = function () {
     if (confirm('Desparear este aparelho? O token será revogado no Core.')) { B.unpair(); show('menu', false); }
+  };
+  // -- modo ambiente (anti burn-in) e modo noturno
+  var IDLE_MS = 120000, lastTouch = Date.now(), ambient = false;
+  function isNight() { var h = new Date().getHours(); return h >= 22 || h < 7; }
+  function overlayOpen() { return document.querySelector('.overlay.show') !== null; }
+  function setAmbient(on) {
+    if (on === ambient) return;
+    ambient = on;
+    document.body.classList.toggle('ambient', on);
+    document.body.classList.toggle('night', on && isNight());
+    if (on && document.activeElement) document.activeElement.blur();
+    if (B.setAmbient) B.setAmbient(on, isNight());
+    shift();
+  }
+  function wake() { lastTouch = Date.now(); setAmbient(false); }
+  function shift() {   // desloca o conteúdo para não marcar sempre os mesmos pixels
+    var dx = Math.round((Math.random() * 2 - 1) * 24), dy = Math.round((Math.random() * 2 - 1) * 40);
+    $('a-inner').style.transform = ambient ? 'translate(' + dx + 'px,' + dy + 'px)' : '';
+  }
+  setInterval(function () {
+    if (!ambient && !S.busy && !S.speaking && !overlayOpen() && Date.now() - lastTouch > IDLE_MS) setAmbient(true);
+    if (ambient) {
+      shift();
+      document.body.classList.toggle('night', isNight());
+      $('a-status').textContent = online() ? '' : (LINK_LABEL[S.link] || [''])[0];
+    }
+  }, 60000);
+  setInterval(function () {   // checagem rápida só para entrar no modo ambiente na hora certa
+    if (!ambient && !S.busy && !S.speaking && !overlayOpen() && Date.now() - lastTouch > IDLE_MS) setAmbient(true);
+  }, 5000);
+  ['touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (ambient) { e.preventDefault(); e.stopPropagation(); }
+      wake();
+    }, true);
+  });
+  window.jarvisNative.wake = wake;
+  var baseOn = window.jarvisNative.on;
+  window.jarvisNative.on = function (type, data) {   // atividade do JARVIS acorda a tela
+    if (type === 'speaking' && data && data.on) wake();
+    if (type === 'event' && data && /^assistant\.(response|error)/.test(data.type)) wake();
+    if (type === 'pair_confirm' || type === 'needs_pairing') wake();
+    baseOn(type, data);
   };
   render();
 })();

@@ -27,7 +27,7 @@ adb shell dpm set-device-owner net.jarvis.os/.JarvisAdmin
 
 - Esqueceu o PIN sem Device Owner: Recentes + Voltar desfixa; ou `adb shell am task lock stop`; ou
   `adb shell pm clear net.jarvis.os` (apaga também o pareamento e as notas locais).
-- Com Device Owner: `adb shell am task lock stop`, depois remover o admin pelo app (MENU com o PIN) ou
+- Com Device Owner: `adb shell am task lock stop`, depois MENU → DEVOLVER O APARELHO (pede o PIN; só aparece com Device Owner) ou
   `adb shell pm clear` / reinstalar. O botão de energia sempre funciona.
 
 ## Atualização do APK

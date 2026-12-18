@@ -554,6 +554,7 @@
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
     <button id="night-cfg" class="btn menu-item">MODO NOTURNO: 22:00–07:00</button>
     <button id="kiosk-btn" class="btn menu-item">MODO QUIOSQUE: DESLIGADO</button>
+    <button id="owner-btn" class="btn danger menu-item" style="display:none">DEVOLVER O APARELHO (REMOVER DEVICE OWNER)</button>
     <button id="auto-btn" class="btn menu-item">ABRIR AO LIGAR O APARELHO: SIM</button>
     <button id="home-btn" class="btn menu-item">USAR COMO TELA INICIAL</button>
     <button id="settings-btn" class="btn menu-item">CONFIGURAÇÕES DO ANDROID</button>
@@ -1423,6 +1424,7 @@
     var k = kst();
     $('kiosk-btn').textContent = 'MODO QUIOSQUE: ' + (k.wanted ? (k.device_owner ? 'TRAVADO' : 'FIXADO') : 'DESLIGADO');
     $('auto-btn').textContent = 'ABRIR AO LIGAR O APARELHO: ' + (k.autostart ? 'SIM' : 'NÃO');
+    $('owner-btn').style.display = k.device_owner ? '' : 'none';
     $('menu-info').setAttribute('data-ver', 'app ' + (k.version || '?'));
   }
   function askPin(why) {
@@ -1452,6 +1454,12 @@
       show('menu', false);
       if (!B.kioskEnter()) note('Não foi possível ligar o quiosque');
     }
+    kioskLabel();
+  };
+  $('owner-btn').onclick = function () {
+    var p = askPin('remover o Device Owner'); if (p == null) return;
+    if (!confirm('Sair do quiosque e devolver o controle do aparelho ao Android?')) return;
+    note(B.kioskRelease(p) ? 'Device Owner removido' : 'PIN incorreto ou não foi possível');
     kioskLabel();
   };
   $('auto-btn').onclick = function () { B.setAutostart(!kst().autostart); kioskLabel(); };

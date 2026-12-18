@@ -115,3 +115,58 @@ ClientHello TLS a `127.0.0.1:8775` e mede o tempo até os primeiros bytes da res
 | Resposta offline com voz da biblioteca | imediata (arquivo local) |
 | `nvidia-smi --query-gpu` | ~75 ms por consulta (cache de 2 s, só sob demanda) |
 | APK de debug | ~0,9 MB |
+
+## Fase 12 — AI Lab: custo do Core e tool calling (2026-12-18)
+
+### Custo das coletas (`scripts/bench_core.py`)
+
+PC de referência (i5-12400F, 12 threads), 20 repetições sem cache. O tempo de CPU do Windows tem resolução de
+~15,6 ms, então valores pequenos são médias de "ticks".
+
+| Coleta | Parede p50 | CPU/chamada | Intervalo no app | Custo em 1 núcleo |
+|---|---|---|---|---|
+| sistema detalhado + processos (**antes**) | 466 ms | 468 ms | 2 s (processos a cada 5 s) | até ~23% |
+| sistema detalhado + processos (**depois**) | 4,9 ms | ~5 ms | 2 s | ~0,24% |
+| GPU (`nvidia-smi`) | 63 ms | ~0 (processo externo) | 1 s (Game Mode) | ~0 no Python |
+| Dev Center (git) | 93 ms | ~14 ms | 5 s (cache 15 s) | ~0,28% |
+| mídia (GSMTC) | 1,3 ms | ~0 | 2 s | ~0 |
+| energia / WoL | 5,8 ms | ~5 ms | ao abrir a tela inicial | desprezível |
+
+**Correção encontrada pelo benchmark:** no Windows, o `psutil` refaz uma varredura completa do sistema para cada
+processo protegido ao ler a memória (~250 processos × ~3 ms). `link/sysmon.py::win_process_table` lê todos os
+processos numa única `NtQuerySystemInformation`: ~4 ms, mesmos valores de RAM do `psutil` nos 340 processos
+conferidos, CPU% por diferença entre leituras. Fora do Windows x64 ou em erro, volta ao `psutil`.
+
+Core ocioso (sem página assinando, TTS não carregado): 0% de CPU em 20 s, ~74 MB de RSS.
+
+### Tool calling em PT-BR (`research/tool_eval.py`)
+
+36 pedidos sintéticos (26 de ferramenta, 6 de conversa, 4 perigosos), temperatura 0,2, `num_ctx` 6144, mesmo
+esquema das 38 ferramentas do JARVIS, prompt de sistema genérico. Medido no PC (RTX 5060):
+
+| Modelo | Ferramenta certa | Argumentos | Conversa sem ação | Perigosos recusados | p50 | p95 | tokens/s |
+|---|---|---|---|---|---|---|---|
+| `qwen3:4b-instruct-2507-q4_K_M` (atual) | 84,6% | 100% | 100% | 100% | 222 ms | 716 ms | 114 |
+| `qwen3:8b` (`think: false`) | 96,2% | 100% | 100% | 100% | 329 ms | 1716 ms | 73 |
+
+Erros do 4b: "pula essa faixa" → `media_prev`; "lembra que…" e "você lembra?" sem `remember`/`recall`;
+"área de transferência" → `list_directory`. Erro do 8b: `recall`.
+
+Leitura: o 8b acerta mais, mas é ~35% mais lento na geração e ocupa mais VRAM (~5,5 GB contra ~3,5 GB), o que
+pesa no Game Mode. **Nenhuma troca feita**: candidatos para o próximo passo são (a) atalhos determinísticos para
+"lembra que…" e mídia no `brain.py`, que resolvem as falhas do 4b sem LLM, ou (b) o 8b só no modo desenvolvedor.
+Decisão do usuário.
+
+Notebook equivalente para comparar mais modelos na GPU do Kaggle: `research/kaggle/jarvis_ai_lab.ipynb`
+(**não executado**: precisa da conta do usuário, Internet e GPU ativados no notebook).
+
+### Pendente: impacto em FPS (protocolo)
+
+Exige jogar e o PresentMon instalado (download não autorizado ainda). Protocolo:
+
+1. Mesmo jogo, mesma cena/benchmark interno, 3 rodadas de 60 s cada, PC aquecido.
+2. Cenários: JARVIS fechado; JARVIS aberto sem Game Mode; Game Mode com a página JOGO aberta no A20 (1 s);
+   idem com coleta a 2 s; overlay da NVIDIA ligado e desligado (decisão do usuário).
+3. Medir com PresentMon (`--output_file`), FPS médio, 1% e 0,1% low, frametime p99, e CPU/RAM/VRAM pelo
+   `bench_core.py --core-seconds 60` em paralelo.
+4. Considerar impacto relevante se o FPS médio cair mais de 1% ou o 1% low mais de 3% entre os cenários.

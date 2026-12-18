@@ -82,6 +82,46 @@ def parse_lhm(tree: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def win_process_table() -> list[tuple[int, str, int, float]] | None:
+    """Todos os processos numa única chamada (NtQuerySystemInformation/SystemProcessInformation):
+    (pid, nome, working set em bytes, tempo de CPU user+kernel em s). None fora do Windows x64 ou em erro.
+
+    O psutil faz uma varredura completa do sistema para CADA processo protegido ao ler a memória
+    (~3 ms cada, ~250 processos): isto custa ~1 ms no total.
+    """
+    import ctypes
+    import struct
+    import sys
+    if sys.platform != "win32" or ctypes.sizeof(ctypes.c_void_p) != 8:
+        return None
+    ntdll = ctypes.WinDLL("ntdll")
+    size = ctypes.c_ulong(1 << 20)
+    for _ in range(4):
+        buf = ctypes.create_string_buffer(size.value)
+        need = ctypes.c_ulong(0)
+        st = ntdll.NtQuerySystemInformation(5, buf, size, ctypes.byref(need)) & 0xFFFFFFFF
+        if st == 0:
+            break
+        if st != 0xC0000004:  # STATUS_INFO_LENGTH_MISMATCH: buffer pequeno, tenta maior
+            return None
+        size = ctypes.c_ulong(max(need.value, size.value) + (256 << 10))
+    else:
+        return None
+    raw, out, off = buf.raw, [], 0
+    while True:
+        nxt, = struct.unpack_from("<I", raw, off)
+        user, kernel = struct.unpack_from("<qq", raw, off + 40)
+        name_len, _, name_ptr = struct.unpack_from("<HHxxxxQ", raw, off + 56)
+        pid, = struct.unpack_from("<Q", raw, off + 80)
+        ws, = struct.unpack_from("<Q", raw, off + 144)
+        name = ctypes.wstring_at(name_ptr, name_len // 2) if name_ptr and name_len else ""
+        out.append((pid, name, ws, (user + kernel) / 1e7))
+        if not nxt:
+            break
+        off += nxt
+    return out
+
+
 class SystemSampler:
     def __init__(self, fetch: Fetcher | None = None) -> None:
         self.fetch = fetch or _default_fetch
@@ -119,7 +159,26 @@ class SystemSampler:
             return self._procs
         rows = []
         ncpu = psutil.cpu_count() or 1
-        for p in psutil.process_iter(["pid", "name", "memory_info", "cpu_percent"]):
+        table = None
+        try:
+            table = win_process_table()
+        except Exception:  # noqa: BLE001 - qualquer falha: volta ao psutil
+            table = None
+        if table is not None:
+            now = time.monotonic()
+            prev, prev_t = getattr(self, "_cpu_prev", {}), getattr(self, "_cpu_prev_t", 0.0)
+            dt = now - prev_t if prev_t else 0.0
+            cur = {}
+            for pid, name, ws, cpu_s in table:
+                if not pid or not name:
+                    continue  # "System Idle Process"
+                cur[(pid, name)] = cpu_s
+                before = prev.get((pid, name))
+                pct = 100.0 * (cpu_s - before) / dt / ncpu if dt > 0 and before is not None else 0.0
+                rows.append({"pid": pid, "name": name[:40], "cpu_percent": round(max(pct, 0.0), 1),
+                             "ram_mb": round(ws / 2**20)})
+            self._cpu_prev, self._cpu_prev_t = cur, now
+        for p in ([] if table is not None else psutil.process_iter(["pid", "name", "memory_info", "cpu_percent"])):
             info = p.info
             if not info.get("pid") or not info.get("name"):
                 continue  # "System Idle Process" e processos protegidos sem nome

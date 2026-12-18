@@ -114,3 +114,23 @@ class DetailRouteTest(LinkTestBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WinProcessTableTest(unittest.TestCase):
+    """Consulta nativa de processos (Windows x64): mesmo resultado do psutil, numa chamada só."""
+
+    def test_matches_psutil_for_this_process(self):
+        import os
+        import psutil
+        from link.sysmon import win_process_table
+        table = win_process_table()
+        if table is None:
+            self.skipTest("só Windows x64")
+        me = [r for r in table if r[0] == os.getpid()]
+        self.assertEqual(len(me), 1)
+        pid, name, ws, cpu_s = me[0]
+        p = psutil.Process(pid)
+        self.assertEqual(name.lower(), p.name().lower())
+        self.assertLess(abs(ws - p.memory_info().rss), 16 << 20)
+        self.assertGreaterEqual(cpu_s, 0.0)
+        self.assertGreater(len(table), 20)

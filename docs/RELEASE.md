@@ -1,6 +1,6 @@
 # APK de release
 
-O A20 usa o `app-release.apk` assinado desde 2026-12-18 (1.0.0, versionCode 2). Sem modo de depuração e sem as
+O A20 usa o `app-release.apk` assinado desde 2026-12-18 (1.1.0, versionCode 3). Sem modo de depuração e sem as
 ferramentas de teste do build `debug`.
 
 ## Chave
@@ -23,3 +23,21 @@ Sem a chave, o build gera `app-release-unsigned.apk`, que não instala.
 
 O build `debug` é outro app (`net.jarvis.os.debug`): instala ao lado, com pareamento próprio. Não deixe os dois abertos.
 `run-as` e o `WakeEvalReceiver` só funcionam nele.
+
+## Dados no aparelho
+
+Notas, timers e alarmes ficam em `jarvis.db` (SQLite do Android, sem biblioteca extra). Na primeira abertura da 1.1.0 as
+listas JSON antigas são importadas na mesma transação que cria o banco; as ilegíveis ficam guardadas como `*_ilegivel`.
+Nota que ainda não foi para o PC nunca é descartada pelo limite de 200. Se o banco corromper, uma cópia fica em
+`jarvis.db.corrompido` e o app recomeça vazio. Não há como voltar para a 1.0.0 mantendo esses dados.
+
+Testes do banco, num aparelho (usam o app `debug` e arquivos próprios):
+
+```
+gradlew assembleDebug assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w net.jarvis.os.debug.test/android.test.InstrumentationTestRunner
+adb uninstall net.jarvis.os.debug.test
+adb uninstall net.jarvis.os.debug
+```

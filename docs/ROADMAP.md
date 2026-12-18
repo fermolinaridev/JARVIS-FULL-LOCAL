@@ -8,7 +8,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 | 0 — Voz (antiga fase 1) | **Concluída** para o JARVIS OS: XTTS-v2 em CPU por padrão, preservado. Pendências de voz abaixo não bloqueiam |
 | 1 — Auditoria e referência | **Concluída**: `PROJECT_AUDIT.md`, `PHONEBOX_RESEARCH.md`, `ARCHITECTURE.md`, `API_CONTRACT.md` |
 | 2 — JARVIS Link | **Concluído pelo USB** (Core + app no A20); falta o Wi-Fi real |
-| 3 — Base Android | **MVP em uso no A20**; faltam QR e Room |
+| 3 — Base Android | **MVP em uso no A20**; falta o QR |
 | 4 — Assistant e Command Center | **Concluída** (22c050c): modos com estado real, clima de qualquer cidade, agenda, sync de notas |
 | 5 — System Monitor | **Concluída** (07d5a05; coleta de processos 100× mais barata na fase 12). CPU temp só com LibreHardwareMonitor |
 | 6 — Game Mode | **Concluída** (eaec121, 287c0e4): FPS pelo PresentMon no A20; falta conferir com um jogo real; FrameView não integrado |
@@ -57,7 +57,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [x] Biblioteca de voz offline: frases fixas sintetizadas pelo Core e guardadas no aparelho
 - [x] Painel do PC (CPU, RAM, GPU via nvidia-smi, disco, rede, uptime)
 - [x] Sincronização de notas com o Core (fase 4, idempotente)
-- [ ] Armazenamento local estruturado (Room/SQLite)
+- [x] Notas, timers e alarmes em SQLite (`LocalStore`), com migração do formato antigo
 - [x] Assinatura de release, instalada no A20 (`RELEASE.md`)
 
 ## Voz — pendências herdadas (não bloqueiam o JARVIS OS)

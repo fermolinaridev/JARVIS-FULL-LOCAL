@@ -2,6 +2,7 @@ package net.jarvis.os
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import net.jarvis.os.link.CredentialStore
 import net.jarvis.os.link.EventStream
 import net.jarvis.os.link.LinkClient
@@ -17,6 +18,7 @@ import net.jarvis.os.local.LocalClock
 import net.jarvis.os.local.LocalCommand
 import net.jarvis.os.local.LocalCommands
 import net.jarvis.os.local.LocalNotes
+import net.jarvis.os.local.LocalStore
 import net.jarvis.os.local.LocalPlayer
 import net.jarvis.os.local.WakeOnLan
 import org.json.JSONArray
@@ -45,7 +47,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     @Volatile private var activeRequest: String? = null
     @Volatile var voiceEnabled = true
 
-    private val notes = LocalNotes(context)
+    private val notes = LocalNotes(LocalStore.get(context))
     val player = LocalPlayer(context) { emit("player", it) }
     /** Preenchidos pela Activity: permissão de ler as músicas do aparelho. */
     var hasAudioPermission: () -> Boolean = { true }
@@ -210,7 +212,15 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         if (voiceEnabled) speaker.speak(text) // online: voz do Core; offline: só frases da biblioteca local
     }
 
-    private fun runLocal(cmd: LocalCommand) {
+    private fun runLocal(cmd: LocalCommand) = try {
+        execLocal(cmd)
+    } catch (e: RuntimeException) {
+        // banco sem espaço ou limite atingido: não confirmar o que não foi guardado
+        Log.e("JarvisLocal", "comando local falhou", e)
+        localReply("Não consegui guardar isso, senhor. Tente de novo.")
+    }
+
+    private fun execLocal(cmd: LocalCommand) {
         val hhmm = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
         when (cmd) {
             is LocalCommand.StartTimer -> {
@@ -488,12 +498,17 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     }
 
     private fun syncNotes(c: LinkClient) {
-        val pending = notes.pending()
-        if (pending.length() == 0) return
         try {
-            val ok = c.syncNotes(pending)
-            notes.markSynced(ok.toSet())
-            if (ok.isNotEmpty()) emit("notes_synced", JSONObject().put("count", ok.size))
+            var total = 0
+            while (true) {
+                val pending = notes.pending()
+                if (pending.length() == 0) break
+                val ok = c.syncNotes(pending).toSet()
+                if (ok.isEmpty()) break
+                notes.markSynced(ok)
+                total += ok.size
+            }
+            if (total > 0) emit("notes_synced", JSONObject().put("count", total))
         } catch (_: Exception) {
             // fica pendente; tenta de novo na próxima conexão
         }
@@ -530,13 +545,13 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         clock.cancel(id = id.take(16))
     }
 
-    fun localNotes(): JSONArray = notes.all()
+    fun localNotes(): JSONArray = runCatching { notes.all() }.getOrElse { JSONArray() }
 
     fun voiceLibrary(): JSONObject = speaker.libraryStatus().let { (have, total) ->
         JSONObject().put("have", have).put("total", total)
     }
 
-    fun deleteNote(index: Int) = notes.delete(index)
+    fun deleteNote(id: String) { runCatching { notes.delete(id.take(40)) } }
 
     private class Watch(val path: String, val event: String, val intervalMs: Long)
 

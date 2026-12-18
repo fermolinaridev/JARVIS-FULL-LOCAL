@@ -67,7 +67,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.0.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.1.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 
@@ -77,4 +77,4 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 
 ## Próximo passo
 
-Itens 1–7 acima (cada um destrava uma parte já pronta), depois: QR no app, armazenamento em SQLite.
+Itens 1–7 acima (cada um destrava uma parte já pronta), depois: QR no app.

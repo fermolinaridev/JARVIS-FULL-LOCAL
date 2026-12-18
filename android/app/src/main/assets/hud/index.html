@@ -1522,14 +1522,14 @@
     try { arr = JSON.parse(B.localNotes()); } catch (e) {}
     list.innerHTML = '';
     if (!arr.length) { var em = document.createElement('small'); em.textContent = 'Nenhuma nota no aparelho.'; list.appendChild(em); }
-    arr.forEach(function (n, i) {
+    arr.forEach(function (n) {
       var row = document.createElement('div'); row.className = 'note-row';
       var sp = document.createElement('span'); sp.textContent = n.text;
       var when = document.createElement('small'); var d = new Date(n.ts);
       when.textContent = d.getDate() + '/' + (d.getMonth() + 1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + (n.synced ? '' : ' · não sincronizada');
       sp.appendChild(when);
       var del = document.createElement('button'); del.className = 'btn'; del.textContent = '✕';
-      del.onclick = function () { if (confirm('Apagar esta nota?')) { B.deleteNote(i); drawNotes(); } };
+      del.onclick = function () { if (confirm('Apagar esta nota?')) { B.deleteNote(n.id); drawNotes(); } };
       row.appendChild(sp); row.appendChild(del); list.appendChild(row);
     });
   }

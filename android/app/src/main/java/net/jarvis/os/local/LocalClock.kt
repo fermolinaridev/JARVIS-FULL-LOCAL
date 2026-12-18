@@ -7,6 +7,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -22,12 +23,10 @@ class LocalClock(
     private val onRing: (JSONObject) -> Unit,
     private val onChange: (JSONArray) -> Unit,
 ) {
-    data class Entry(val id: String, val kind: String, val at: Long, val label: String, val seconds: Int)
-
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("jarvis_local", Context.MODE_PRIVATE)
+    private val store = LocalStore.get(app)
     private val main = Handler(Looper.getMainLooper())
-    private val entries = ArrayList<Entry>()
+    private val entries = ArrayList<ClockEntry>()
     private var ringtone: Ringtone? = null
     private val stopRingRunnable = Runnable { stopRinging() }
 
@@ -36,8 +35,9 @@ class LocalClock(
             val now = System.currentTimeMillis()
             val due = synchronized(entries) { entries.filter { it.at <= now }.also { entries.removeAll(it.toSet()) } }
             if (due.isNotEmpty()) {
-                save()
                 due.forEach { ring(it) }
+                // só sai do disco depois de tocar: se o app cair aqui, toca de novo ao abrir
+                forget(due)
                 publish()
             }
             main.postDelayed(this, 1000)
@@ -49,28 +49,27 @@ class LocalClock(
         main.post(ticker)
     }
 
-    fun startTimer(seconds: Int, label: String): Entry =
-        add(Entry(newId(), "timer", System.currentTimeMillis() + seconds * 1000L, label, seconds))
+    fun startTimer(seconds: Int, label: String): ClockEntry =
+        add(ClockEntry(newId(), "timer", System.currentTimeMillis() + seconds * 1000L, label, seconds))
 
-    fun setAlarm(hour: Int, minute: Int): Entry {
+    fun setAlarm(hour: Int, minute: Int): ClockEntry {
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
-        return add(Entry(newId(), "alarm", cal.timeInMillis, "", 0))
+        return add(ClockEntry(newId(), "alarm", cal.timeInMillis, "", 0))
     }
 
     fun cancel(kind: String? = null, id: String? = null): Int {
-        val n = synchronized(entries) {
-            val gone = entries.filter { (kind == null || it.kind == kind) && (id == null || it.id == id) }
-            entries.removeAll(gone.toSet()); gone.size
+        val gone = synchronized(entries) {
+            entries.filter { (kind == null || it.kind == kind) && (id == null || it.id == id) }.also { entries.removeAll(it.toSet()) }
         }
-        if (n > 0) { save(); publish() }
-        return n
+        if (gone.isNotEmpty()) { forget(gone); publish() }
+        return gone.size
     }
 
-    fun list(): List<Entry> = synchronized(entries) { entries.sortedBy { it.at } }
+    fun list(): List<ClockEntry> = synchronized(entries) { entries.sortedBy { it.at } }
 
     fun isRinging() = ringtone?.isPlaying == true
 
@@ -93,16 +92,20 @@ class LocalClock(
         onChange(arr)
     }
 
-    private fun add(e: Entry): Entry {
-        synchronized(entries) {
-            if (entries.size >= 20) entries.removeAt(0)
-            entries += e
-        }
-        save(); publish()
+    /** Lança se não der para gravar (ex.: sem espaço): quem chamou avisa, em vez de prometer o alarme. */
+    private fun add(e: ClockEntry): ClockEntry {
+        synchronized(entries) { check(entries.size < MAX) { "limite de $MAX timers e alarmes" } }
+        store.putClock(e)
+        synchronized(entries) { entries += e }
+        publish()
         return e
     }
 
-    private fun ring(e: Entry) {
+    private fun forget(gone: List<ClockEntry>) {
+        runCatching { store.removeClock(gone.map { it.id }) }.onFailure { Log.e("JarvisClock", "timer não apagado", it) }
+    }
+
+    private fun ring(e: ClockEntry) {
         stopRinging()
         val uri = RingtoneManager.getActualDefaultRingtoneUri(app, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -120,24 +123,11 @@ class LocalClock(
 
     private fun newId() = UUID.randomUUID().toString().take(8)
 
-    private fun save() {
-        val arr = JSONArray()
-        list().forEach {
-            arr.put(JSONObject().put("id", it.id).put("kind", it.kind).put("at", it.at)
-                .put("label", it.label).put("seconds", it.seconds))
-        }
-        prefs.edit().putString("clock", arr.toString()).apply()
-    }
+    private companion object { const val MAX = 50 }
 
     private fun load() {
-        val raw = prefs.getString("clock", null) ?: return
-        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return
-        synchronized(entries) {
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                entries += Entry(o.optString("id"), o.optString("kind"), o.optLong("at"), o.optString("label"), o.optInt("seconds"))
-            }
-        }
+        val saved = runCatching { store.clock() }.onFailure { Log.e("JarvisClock", "timers não lidos", it) }.getOrDefault(emptyList())
+        synchronized(entries) { entries += saved }
         // o que venceu com o app fechado toca assim que ele abre (o ticker cuida disso)
     }
 }

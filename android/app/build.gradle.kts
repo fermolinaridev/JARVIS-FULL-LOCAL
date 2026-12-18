@@ -20,8 +20,9 @@ android {
         // 24 cobre o Galaxy A20 (API 30) e os aparelhos secundários mais antigos.
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.0"
+        testInstrumentationRunner = "android.test.InstrumentationTestRunner" // da plataforma, sem AndroidX
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // libvosk: sem emulador x86
     }
 
@@ -39,6 +40,9 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
+
+    useLibrary("android.test.runner")
+    useLibrary("android.test.base")
 
     testOptions {
         unitTests.isReturnDefaultValues = true

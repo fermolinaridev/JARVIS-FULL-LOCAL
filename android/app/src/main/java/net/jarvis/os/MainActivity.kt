@@ -462,7 +462,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun cancelClock(id: String) = controller.cancelClock(id)
         @JavascriptInterface fun localNotes(): String = controller.localNotes().toString()
         @JavascriptInterface fun voiceLibrary(): String = controller.voiceLibrary().toString()
-        @JavascriptInterface fun deleteNote(index: Int) = controller.deleteNote(index)
+        @JavascriptInterface fun deleteNote(id: String) = controller.deleteNote(id)
         @JavascriptInterface fun setMode(mode: String) {
             if (mode in setOf("normal", "standby", "developer", "gaming", "research")) controller.setMode(mode)
         }

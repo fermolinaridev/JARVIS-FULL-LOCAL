@@ -1,0 +1,54 @@
+package net.jarvis.os.local
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LocalCommandsTest {
+    private fun on(s: String) = LocalCommands.parse(s, coreOnline = true)
+    private fun off(s: String) = LocalCommands.parse(s, coreOnline = false)
+
+    @Test fun timers() {
+        assertEquals(LocalCommand.StartTimer(300, ""), on("Timer de 5 minutos"))
+        assertEquals(LocalCommand.StartTimer(300, ""), on("temporizador de cinco minutos"))
+        assertEquals(LocalCommand.StartTimer(90, ""), on("timer 90 segundos"))
+        assertEquals(LocalCommand.StartTimer(5400, ""), on("timer de uma hora e meia"))
+        assertEquals(LocalCommand.StartTimer(1800, ""), on("timer de meia hora"))
+        assertEquals(LocalCommand.StartTimer(3900, ""), on("timer de 1 hora e 5 minutos"))
+        assertEquals(LocalCommand.StartTimer(600, "macarrao"), on("Timer de 10 minutos para o macarrão"))
+        assertEquals(LocalCommand.StartTimer(1200, ""), on("me avise em 20 minutos"))
+        assertNull(on("timer"))                 // sem duração: vai para o LLM
+        assertNull(on("timer de 30 horas"))     // além de 24 h
+    }
+
+    @Test fun alarms() {
+        assertEquals(LocalCommand.SetAlarm(7, 0), on("Alarme para as 7"))
+        assertEquals(LocalCommand.SetAlarm(6, 30), on("alarme às 6:30"))
+        assertEquals(LocalCommand.SetAlarm(6, 30), on("despertador 6h30"))
+        assertEquals(LocalCommand.SetAlarm(19, 15), on("alarme às 7 e 15 da noite"))
+        assertEquals(LocalCommand.SetAlarm(7, 0), on("me acorde às sete da manhã"))
+        assertNull(on("alarme às 25"))
+    }
+
+    @Test fun controls() {
+        assertEquals(LocalCommand.StopRinging, on("parar alarme"))
+        assertEquals(LocalCommand.StopRinging, on("Desligar o timer"))
+        assertEquals(LocalCommand.CancelTimers, on("cancelar timers"))
+        assertEquals(LocalCommand.CancelAlarms, on("cancelar todos os alarmes"))
+        assertEquals(LocalCommand.ListTimers, on("quais timers"))
+    }
+
+    @Test fun notesAndTimeOnlyWhenCoreIsOffline() {
+        assertNull(on("anota: comprar pão"))
+        assertNull(on("que horas são?"))
+        assertEquals(LocalCommand.AddNote("comprar pão às 8"), off("Anota: comprar pão às 8"))
+        assertEquals(LocalCommand.AddNote("Ligar para o João"), off("lembrete Ligar para o João"))
+        assertEquals(LocalCommand.ListNotes, off("minhas notas"))
+        assertEquals(LocalCommand.TellTime, off("Que horas são?"))
+    }
+
+    @Test fun normalQuestionsGoToTheLlm() {
+        listOf("qual a capital da França?", "abra o spotify", "como está o PC?", "conte uma piada sobre timers")
+            .forEach { assertNull(it, on(it)) }
+    }
+}

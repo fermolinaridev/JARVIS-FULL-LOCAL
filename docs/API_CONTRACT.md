@@ -158,7 +158,7 @@ Previstos para fases seguintes: `core.ready`, `core.unavailable`, `telemetry.*`,
 4. Enviar pendências locais (fase 7: `/sync`).
 5. Atualizar widgets e mostrar o transporte ativo.
 
-Tentativas com backoff exponencial (1 s → 60 s) e jitter; pausar com a tela apagada.
+Tentativas com backoff exponencial e jitter (o app Android usa 1 s → 15 s: no cabo cada tentativa é só uma conexão local).
 
 ## Compatibilidade
 

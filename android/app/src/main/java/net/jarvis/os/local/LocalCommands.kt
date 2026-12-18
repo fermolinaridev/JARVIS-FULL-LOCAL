@@ -1,0 +1,121 @@
+package net.jarvis.os.local
+
+import java.text.Normalizer
+
+/** Comandos que o celular resolve sozinho, sem LLM e sem o PC. */
+sealed class LocalCommand {
+    data class StartTimer(val seconds: Int, val label: String) : LocalCommand()
+    data class SetAlarm(val hour: Int, val minute: Int) : LocalCommand()
+    object CancelTimers : LocalCommand()
+    object CancelAlarms : LocalCommand()
+    object StopRinging : LocalCommand()
+    object ListTimers : LocalCommand()
+    data class AddNote(val text: String) : LocalCommand()
+    object ListNotes : LocalCommand()
+    object TellTime : LocalCommand()
+}
+
+/**
+ * Reconhecimento determinístico em PT-BR. Timers e alarmes são sempre locais;
+ * notas e hora só quando o Core está fora (com ele online, o pedido vai para o
+ * LLM, que tem as ferramentas de notas do PC).
+ */
+object LocalCommands {
+    private val NUMBERS = mapOf(
+        "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3, "quatro" to 4, "cinco" to 5,
+        "seis" to 6, "sete" to 7, "oito" to 8, "nove" to 9, "dez" to 10, "onze" to 11, "doze" to 12,
+        "quinze" to 15, "vinte" to 20, "trinta" to 30, "quarenta" to 40, "quarenta e cinco" to 45,
+        "meia" to 30, "meio" to 30,
+    )
+
+    fun normalize(s: String): String =
+        Normalizer.normalize(s.lowercase().trim(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("\\s+"), " ")
+            .trimEnd('.', '!', '?', ' ')
+
+    private fun words2digits(s: String): String {
+        var out = " $s "
+        // maiores primeiro ("quarenta e cinco" antes de "cinco")
+        for ((w, n) in NUMBERS.entries.sortedByDescending { it.key.length }) {
+            out = out.replace(Regex("(?<=\\s)${Regex.escape(w)}(?=\\s)"), n.toString())
+        }
+        return out.trim()
+    }
+
+    private val NOTE = Regex(
+        "^(anota|anote|anotar|nota|lembrete|salva|salve)( a[ií]| a nota| que)?[:,]?\\s+(.+)$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+
+    private val UNIT = "(segundos?|seg|s|minutos?|min|m|horas?|h)"
+    private val DURATION = Regex("(\\d{1,4})\\s*$UNIT\\b")
+
+    private fun seconds(n: Int, unit: String): Int = when {
+        unit.startsWith("h") -> n * 3600
+        unit.startsWith("m") -> n * 60
+        else -> n
+    }
+
+    /** Soma "1 hora e 30 minutos", "meia hora", "90 segundos". */
+    fun parseDuration(text: String): Int? {
+        var n = normalize(text)
+        var total = 0
+        if (Regex("horas? e meia").containsMatchIn(n)) { // "uma hora e meia"
+            total += 1800
+            n = n.replace(Regex("(horas?) e meia"), "$1")
+        }
+        val t = words2digits(n).replace(Regex("\\b30 hora\\b"), "30 minuto") // "meia hora"
+        var found = false
+        for (m in DURATION.findAll(t)) {
+            total += seconds(m.groupValues[1].toInt(), m.groupValues[2]); found = true
+        }
+        return if (found && total in 1..(24 * 3600)) total else null
+    }
+
+    fun parse(raw: String, coreOnline: Boolean): LocalCommand? {
+        val t = words2digits(normalize(raw))
+        if (t.isEmpty() || t.length > 200) return null
+
+        if (Regex("^(parar?|para|desligar?|silenciar?)( o)? (alarme|despertador|timer|temporizador)$").matches(t) ||
+            t == "chega" || t == "ok parar"
+        ) return LocalCommand.StopRinging
+
+        if (Regex("^(cancelar?|apagar?|remover?)( (o|os|todos os|meu|meus))? (timers?|temporizadores?)$").matches(t))
+            return LocalCommand.CancelTimers
+        if (Regex("^(cancelar?|apagar?|remover?|desligar?)( (o|os|todos os|meu|meus))? (alarmes?|despertador(es)?)$").matches(t))
+            return LocalCommand.CancelAlarms
+        if (Regex("^(quais|listar?|mostrar?|ver)( (os|meus))? (timers?|alarmes?|temporizadores?)( ativos)?$").matches(t))
+            return LocalCommand.ListTimers
+
+        // timer / temporizador
+        val timerWord = Regex("\\b(timer|temporizador|cronometro|contagem)\\b")
+        if (timerWord.containsMatchIn(t) || Regex("^(me )?(avise|avisa|lembre|lembra)( me)? (em|daqui a) ").containsMatchIn(t)) {
+            val secs = parseDuration(raw) ?: return null
+            val label = Regex("\\b(para|pro|pra) (o |a |os |as )?([a-z ]+)$").find(t)
+                ?.groupValues?.get(3)?.trim()?.takeIf { !DURATION.containsMatchIn(it) } ?: ""
+            return LocalCommand.StartTimer(secs, label.take(40))
+        }
+
+        // alarme
+        val alarm = Regex("\\b(alarme|despertador|desperte|me acorde|me acorda|acorde me|acorda me)\\b.*?\\b(\\d{1,2})(?:(?:h|:| horas?(?: e)?| e)\\s*(\\d{1,2})?)?(?:\\s*(da manha|da tarde|da noite))?\\s*$")
+            .find(t)
+        if (alarm != null) {
+            var h = alarm.groupValues[2].toInt()
+            val m = alarm.groupValues[3].takeIf { it.isNotEmpty() }?.toInt() ?: 0
+            val period = alarm.groupValues[4]
+            if ((period == "da tarde" || period == "da noite") && h in 1..11) h += 12
+            if (h !in 0..23 || m !in 0..59) return null
+            return LocalCommand.SetAlarm(h, m)
+        }
+
+        if (!coreOnline) {
+            // casa no texto original para guardar a nota com acentos e maiúsculas
+            NOTE.find(raw.trim())?.let { return LocalCommand.AddNote(it.groupValues[3].trim().take(500)) }
+            if (Regex("^(minhas notas|ler notas|listar notas|mostrar notas|quais (sao )?(as )?(minhas )?notas)$").matches(t))
+                return LocalCommand.ListNotes
+            if (Regex("^(que horas sao|que hora e|hora|horas)$").matches(t)) return LocalCommand.TellTime
+        }
+        return null
+    }
+}

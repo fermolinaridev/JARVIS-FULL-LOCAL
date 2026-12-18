@@ -217,7 +217,7 @@ class LinkClient(transports: List<Transport>, val pin: String, @Volatile var tok
         val r = request(
             "POST", "/api/v1/assistant/speech",
             JSONObject().put("text", text).put("language", "pt"),
-            timeoutMs = 5000, readTimeoutMs = 60000,
+            timeoutMs = 5000, readTimeoutMs = 120_000, // 1ª fala pode carregar o XTTS a frio na CPU
         )
         return if (r.status == 200 && r.contentType.startsWith("audio/")) r.body else null
     }

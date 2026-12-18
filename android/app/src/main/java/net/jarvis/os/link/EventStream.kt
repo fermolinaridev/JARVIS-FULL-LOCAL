@@ -11,7 +11,8 @@ import javax.net.ssl.HttpsURLConnection
  * Lê `GET /api/v1/events` (SSE) numa thread própria.
  * - Retoma com Last-Event-ID; `sync.required` chega como evento normal e quem
  *   consome busca `/state`.
- * - Reconecta com backoff exponencial (1 s → 60 s) e jitter.
+ * - Reconecta com backoff exponencial (1 s → 15 s) e jitter: o terminal fica
+ *   no cabo e cada tentativa é só uma conexão local.
  * - 401 encerra: o token foi revogado (estado AUTH_REQUIRED).
  */
 class EventStream(
@@ -19,6 +20,8 @@ class EventStream(
     private val onEvent: (JSONObject) -> Unit,
     private val onAuthLost: () -> Unit,
     private val onDown: () -> Unit,
+    /** Stream aberto: quem consome busca /state (snapshot + estado do transporte). */
+    private val onUp: (String) -> Unit = {},
 ) {
     @Volatile var lastEventId: String? = null
     @Volatile private var running = false
@@ -63,11 +66,15 @@ class EventStream(
             if (gotData) backoffMs = 1000L
             val sleep = backoffMs / 2 + (random.nextDouble() * backoffMs / 2).toLong()
             synchronized(wake) { runCatching { wake.wait(sleep) } }
-            backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
+            backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
         }
     }
 
     private class AuthLost : IOException()
+
+    private companion object {
+        const val MAX_BACKOFF_MS = 15_000L
+    }
 
     /** Uma sessão de stream. Devolve true se chegou a receber dados. */
     private fun readOnce(): Boolean {
@@ -87,6 +94,7 @@ class EventStream(
                 val status = c.responseCode
                 if (status == 401) throw AuthLost()
                 if (status != 200) return false
+                onUp(t.name)
                 var got = false
                 val reader = BufferedReader(InputStreamReader(c.inputStream, Charsets.UTF_8))
                 val data = StringBuilder()

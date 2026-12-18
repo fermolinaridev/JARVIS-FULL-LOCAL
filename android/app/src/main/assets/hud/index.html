@@ -89,6 +89,20 @@
   .err { color: var(--danger); font-size: 13px; min-height: 18px; }
   .menu-item { height: 50px; text-align: left; }
 
+  #timers { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 0 12px; }
+  .tm { font-size: 14px; color: var(--text-bright); border: 1px solid var(--gold-dim); border-radius: 14px;
+    padding: 5px 6px 5px 12px; display: flex; align-items: center; gap: 8px; background: var(--panel-bg); }
+  .tm button { background: none; border: none; color: var(--text-dim); font-size: 15px; padding: 0 6px; font-family: inherit; }
+  .msg.local { border-style: dashed; }
+  #ring { z-index: 30; align-items: center; text-align: center; }
+  #ring-title { font-size: 44px; color: var(--gold); letter-spacing: 6px; animation: fast .9s ease-in-out infinite; }
+  #ring-label { font-size: 18px; color: var(--text-bright); min-height: 22px; }
+  #ring-stop { width: 80%; height: 90px; font-size: 26px; letter-spacing: 4px; }
+  .note-row { display: flex; gap: 10px; align-items: flex-start; border-bottom: 1px solid var(--panel-bd); padding: 8px 0; }
+  .note-row span { flex: 1; color: var(--text-bright); font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+  .note-row small { display: block; }
+  #notes-list { max-height: 60vh; overflow-y: auto; }
+
   /* Modo ambiente: anti burn-in do AMOLED (preto puro = pixel apagado) */
   #ambient { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
     align-items: center; justify-content: center; z-index: 20; }
@@ -98,6 +112,7 @@
   #a-date { font-size: 16px; color: var(--gold-dim); letter-spacing: 3px; }
   #a-reactor { width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--gold-deep); margin-top: 18px;
     box-shadow: inset 0 0 10px rgba(240,168,48,0.25); }
+  #a-timers { font-size: 22px; color: var(--gold); letter-spacing: 2px; min-height: 26px; }
   #a-status { font-size: 12px; color: var(--gold-deep); letter-spacing: 2px; min-height: 16px; }
   body.night #a-clock { color: #8a4a18; }
   body.night #a-date, body.night #a-status { color: #4a2a10; }
@@ -117,6 +132,7 @@
   </div></div>
   <div id="status"></div>
 
+  <div id="timers"></div>
   <div id="log"></div>
 
   <div id="quick">
@@ -162,15 +178,32 @@
     <h2>JARVIS OS</h2>
     <small id="menu-info"></small>
     <button id="voice-btn" class="btn menu-item">VOZ: LIGADA</button>
+    <button id="notes-btn" class="btn menu-item">NOTAS DO APARELHO</button>
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
     <button id="unpair-btn" class="btn danger menu-item">DESPAREAR ESTE APARELHO</button>
     <button id="menu-close" class="btn menu-item">FECHAR</button>
+  </div>
+
+  <!-- Notas locais -->
+  <div id="notes" class="overlay">
+    <h2>NOTAS DO APARELHO</h2>
+    <small>Feitas com o PC fora do ar. A sincronização com o Core chega na fase 7.</small>
+    <div id="notes-list"></div>
+    <button id="notes-close" class="btn menu-item">FECHAR</button>
+  </div>
+
+  <!-- Timer / alarme tocando -->
+  <div id="ring" class="overlay">
+    <div id="ring-title">TIMER</div>
+    <div id="ring-label"></div>
+    <button id="ring-stop" class="btn">PARAR</button>
   </div>
 
   <!-- Modo ambiente -->
   <div id="ambient"><div id="a-inner">
     <div id="a-clock">--:--</div>
     <div id="a-date"></div>
+    <div id="a-timers"></div>
     <div id="a-reactor"></div>
     <div id="a-status"></div>
   </div></div>
@@ -225,7 +258,8 @@
       online() ? 'ONLINE' : S.link === 'RECONNECTING' ? 'PROCURANDO O CORE' : S.link === 'OFFLINE' ? 'MODO LOCAL' : '';
     var send = $('send');
     if (S.busy || S.speaking) { send.textContent = 'PARAR'; send.className = 'btn danger'; send.disabled = false; }
-    else { send.textContent = 'ENVIAR'; send.className = 'btn'; send.disabled = !online(); }
+    else { send.textContent = 'ENVIAR'; send.className = 'btn'; send.disabled = false; }
+    $('input').placeholder = online() ? 'Fale com o JARVIS…' : 'Offline: timer, alarme, nota, hora…';
     var q = document.querySelectorAll('.q');
     for (var i = 0; i < q.length; i++) q[i].disabled = !online();
     $('voice-btn').textContent = 'VOZ: ' + (S.voice ? 'LIGADA' : 'DESLIGADA');
@@ -277,12 +311,63 @@
     },
     speaking: function (d) { S.speaking = !!d.on; render(); },
     action: function (d) { if (!d.ok) note((d.action || 'ação') + ': ' + (d.message || 'falhou')); },
-    error: function (d) { S.busy = false; note(d.message || 'erro'); render(); }
+    error: function (d) { S.busy = false; note(d.message || 'erro'); render(); },
+    local: function (d) { add('jarvis local', d.text || ''); },
+    clock: function (d) { S.clock = d.items || []; drawTimers(); },
+    ring: function (d) {
+      $('ring-title').textContent = d.kind === 'alarm' ? 'ALARME' : 'TIMER';
+      $('ring-label').textContent = d.label || (d.kind === 'alarm' ? '' : 'tempo esgotado');
+      show('ring', true);
+    },
+    ring_stop: function () { show('ring', false); }
   };
+
+  // -- timers e alarmes ativos (a contagem é local: o relógio é do próprio aparelho)
+  S.clock = [];
+  function fmtLeft(ms) {
+    var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60);
+  }
+  function drawTimers() {
+    var box = $('timers'), now = Date.now(), amb = [];
+    box.innerHTML = '';
+    S.clock.forEach(function (it) {
+      var d = new Date(it.at);
+      var txt = it.kind === 'alarm' ? '⏰ ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+                                    : '⏱ ' + fmtLeft(it.at - now) + (it.label ? ' ' + it.label : '');
+      amb.push(txt);
+      var el = document.createElement('div'); el.className = 'tm';
+      var span = document.createElement('span'); span.textContent = txt; el.appendChild(span);
+      var x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label', 'Cancelar');
+      x.onclick = function () { B.cancelClock(it.id); };
+      el.appendChild(x); box.appendChild(el);
+    });
+    $('a-timers').textContent = amb.slice(0, 2).join('   ');
+  }
+  setInterval(function () { if (S.clock.length) drawTimers(); }, 1000);
+
+  function drawNotes() {
+    var list = $('notes-list'), arr = [];
+    try { arr = JSON.parse(B.localNotes()); } catch (e) {}
+    list.innerHTML = '';
+    if (!arr.length) { var em = document.createElement('small'); em.textContent = 'Nenhuma nota no aparelho.'; list.appendChild(em); }
+    arr.forEach(function (n, i) {
+      var row = document.createElement('div'); row.className = 'note-row';
+      var sp = document.createElement('span'); sp.textContent = n.text;
+      var when = document.createElement('small'); var d = new Date(n.ts);
+      when.textContent = d.getDate() + '/' + (d.getMonth() + 1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + (n.synced ? '' : ' · não sincronizada');
+      sp.appendChild(when);
+      var del = document.createElement('button'); del.className = 'btn'; del.textContent = '✕';
+      del.onclick = function () { if (confirm('Apagar esta nota?')) { B.deleteNote(i); drawNotes(); } };
+      row.appendChild(sp); row.appendChild(del); list.appendChild(row);
+    });
+  }
   window.jarvisNative = {
     on: function (type, data) { var h = handlers[type]; if (h) h(data || {}); },
     back: function () {
-      if ($('menu').className.indexOf('show') >= 0) show('menu', false);
+      if ($('ring').className.indexOf('show') >= 0) { B.stopRinging(); show('ring', false); }
+      else if ($('notes').className.indexOf('show') >= 0) show('notes', false);
+      else if ($('menu').className.indexOf('show') >= 0) show('menu', false);
       else if ($('confirm').className.indexOf('show') >= 0) B.confirmPairing(false);
     }
   };
@@ -291,8 +376,8 @@
   function submit() {
     if (S.busy || S.speaking) { B.cancel(); S.speaking = false; render(); return; }
     var t = $('input').value.trim();
-    if (!t || !online()) return;
-    add('user', t); $('input').value = ''; S.busy = true; render();
+    if (!t) return;
+    add('user', t); $('input').value = '';
     B.send(t);
   }
   $('send').onclick = submit;
@@ -307,6 +392,9 @@
   $('menu-btn').onclick = function () { render(); show('menu', true); };
   $('menu-close').onclick = function () { show('menu', false); };
   $('voice-btn').onclick = function () { S.voice = !S.voice; B.setVoice(S.voice); render(); };
+  $('notes-btn').onclick = function () { show('menu', false); drawNotes(); show('notes', true); };
+  $('notes-close').onclick = function () { show('notes', false); };
+  $('ring-stop').onclick = function () { B.stopRinging(); show('ring', false); };
   $('retry-btn').onclick = function () { B.retry(); show('menu', false); };
   $('unpair-btn').onclick = function () {
     if (confirm('Desparear este aparelho? O token será revogado no Core.')) { B.unpair(); show('menu', false); }
@@ -351,7 +439,7 @@
   window.jarvisNative.on = function (type, data) {   // atividade do JARVIS acorda a tela
     if (type === 'speaking' && data && data.on) wake();
     if (type === 'event' && data && /^assistant\.(response|error)/.test(data.type)) wake();
-    if (type === 'pair_confirm' || type === 'needs_pairing') wake();
+    if (type === 'pair_confirm' || type === 'needs_pairing' || type === 'ring' || type === 'local') wake();
     baseOn(type, data);
   };
   render();

@@ -13,7 +13,16 @@ import net.jarvis.os.link.PairingUri
 import net.jarvis.os.link.PinnedTls
 import net.jarvis.os.link.Unreachable
 import net.jarvis.os.link.newRequestId
+import net.jarvis.os.local.LocalClock
+import net.jarvis.os.local.LocalCommand
+import net.jarvis.os.local.LocalCommands
+import net.jarvis.os.local.LocalNotes
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -32,9 +41,20 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     @Volatile private var activeRequest: String? = null
     @Volatile var voiceEnabled = true
 
+    private val notes = LocalNotes(context)
+    private val clock = LocalClock(
+        context,
+        onRing = { emit("ring", it) },
+        onChange = { emit("clock", JSONObject().put("items", it)) },
+    )
+
+    private fun coreOnline(): Boolean =
+        client?.state.let { it == LinkState.USB_CONNECTED || it == LinkState.WIFI_CONNECTED }
+
     private val deviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(60)
 
     fun start() {
+        clock.publish()
         val p = store.load()
         if (p == null) {
             emit("needs_pairing", JSONObject())
@@ -46,6 +66,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     fun shutdown() {
         events?.stop()
         speaker.stop()
+        clock.shutdown()
         io.shutdownNow()
     }
 
@@ -67,6 +88,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             onEvent = ::onEvent,
             onAuthLost = { emitLink(LinkState.AUTH_REQUIRED, null) },
             onDown = { if (c.state != LinkState.AUTH_REQUIRED) emitLink(LinkState.RECONNECTING, null) },
+            onUp = { io.execute { refresh() } },
         )
         events = es
         io.execute {
@@ -124,8 +146,13 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     fun send(text: String) {
         val t = text.trim().take(2000)
-        val c = client ?: return
         if (t.isEmpty()) return
+        LocalCommands.parse(t, coreOnline())?.let { runLocal(it); return }
+        val c = client
+        if (c == null || !coreOnline() && c.state == LinkState.AUTH_REQUIRED) {
+            localReply("Sem conexão com o Core, senhor. Offline eu cuido de timers, alarmes, notas e da hora.")
+            return
+        }
         speaker.stop()
         val rid = newRequestId()
         activeRequest = rid
@@ -138,8 +165,88 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 }
             } catch (e: Exception) {
                 activeRequest = null
-                emit("error", JSONObject().put("message", "sem conexão com o Core"))
+                // O Core caiu sem que o app soubesse: o que dá para fazer localmente, faz.
+                val local = LocalCommands.parse(t, coreOnline = false)
+                if (local != null) runLocal(local)
+                else localReply("Não consegui falar com o Core, senhor. Offline eu cuido de timers, alarmes, notas e da hora.")
             }
+        }
+    }
+
+    // -- comandos locais (sem LLM, sem PC)
+
+    private fun localReply(text: String) {
+        emit("local", JSONObject().put("text", text))
+        if (voiceEnabled && coreOnline()) speaker.speak(text) // voz do Core quando ele está disponível
+    }
+
+    private fun runLocal(cmd: LocalCommand) {
+        val hhmm = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
+        when (cmd) {
+            is LocalCommand.StartTimer -> {
+                clock.startTimer(cmd.seconds, cmd.label)
+                localReply("Timer de ${describe(cmd.seconds)}${if (cmd.label.isNotEmpty()) " para ${cmd.label}" else ""} iniciado, senhor.")
+            }
+            is LocalCommand.SetAlarm -> {
+                val e = clock.setAlarm(cmd.hour, cmd.minute)
+                val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) ==
+                    Calendar.getInstance().apply { timeInMillis = e.at }.get(Calendar.DAY_OF_YEAR)
+                localReply("Alarme para as ${hhmm.format(Date(e.at))}${if (today) "" else " de amanhã"}, senhor.")
+            }
+            LocalCommand.CancelTimers -> localReply(countReply(clock.cancel("timer"), "timer", "timers"))
+            LocalCommand.CancelAlarms -> localReply(countReply(clock.cancel("alarm"), "alarme", "alarmes"))
+            LocalCommand.StopRinging -> { clock.stopRinging(); emit("ring_stop", JSONObject()) }
+            LocalCommand.ListTimers -> {
+                val items = clock.list()
+                if (items.isEmpty()) localReply("Nenhum timer ou alarme ativo, senhor.")
+                else localReply(items.joinToString("\n") {
+                    if (it.kind == "alarm") "Alarme às ${hhmm.format(Date(it.at))}"
+                    else "Timer${if (it.label.isNotEmpty()) " (${it.label})" else ""}: faltam ${describe(((it.at - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0))}"
+                })
+            }
+            is LocalCommand.AddNote -> {
+                notes.add(cmd.text)
+                localReply("Anotado no aparelho, senhor. Sincronizo com o PC quando ele voltar.")
+            }
+            LocalCommand.ListNotes -> {
+                val arr = notes.all()
+                if (arr.length() == 0) localReply("Nenhuma nota no aparelho, senhor.")
+                else localReply((0 until arr.length()).joinToString("\n") { "• " + arr.getJSONObject(it).optString("text") })
+            }
+            LocalCommand.TellTime -> {
+                val now = Date()
+                localReply("São ${SimpleDateFormat("HH'h'mm", Locale("pt", "BR")).format(now)}, senhor.")
+            }
+        }
+    }
+
+    private fun countReply(n: Int, one: String, many: String) =
+        if (n == 0) "Não havia $many ativos, senhor." else "${if (n == 1) "1 $one cancelado" else "$n $many cancelados"}, senhor."
+
+    fun stopRinging() {
+        clock.stopRinging()
+        emit("ring_stop", JSONObject())
+    }
+
+    fun cancelClock(id: String) {
+        clock.cancel(id = id.take(16))
+    }
+
+    fun localNotes(): JSONArray = notes.all()
+
+    fun deleteNote(index: Int) = notes.delete(index)
+
+    companion object {
+        fun describe(seconds: Int): String {
+            val h = seconds / 3600
+            val m = (seconds % 3600) / 60
+            val s = seconds % 60
+            val parts = buildList {
+                if (h > 0) add(if (h == 1) "1 hora" else "$h horas")
+                if (m > 0) add(if (m == 1) "1 minuto" else "$m minutos")
+                if (s > 0 && h == 0) add(if (s == 1) "1 segundo" else "$s segundos")
+            }
+            return parts.joinToString(" e ").ifEmpty { "0 segundos" }
         }
     }
 

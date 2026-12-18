@@ -163,6 +163,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun confirmPairing(accept: Boolean) = controller.confirmPairing(accept)
         @JavascriptInterface fun unpair() = controller.unpair()
         @JavascriptInterface fun retry() = controller.nudge()
+        @JavascriptInterface fun stopRinging() = controller.stopRinging()
+        @JavascriptInterface fun cancelClock(id: String) = controller.cancelClock(id)
+        @JavascriptInterface fun localNotes(): String = controller.localNotes().toString()
+        @JavascriptInterface fun deleteNote(index: Int) = controller.deleteNote(index)
 
         /** Modo ambiente: brilho baixo (noite: mínimo). Fora dele, volta ao brilho do sistema. */
         @JavascriptInterface fun setAmbient(on: Boolean, night: Boolean) = runOnUiThread {

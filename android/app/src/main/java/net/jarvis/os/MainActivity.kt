@@ -130,6 +130,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        net.jarvis.os.local.AlarmBell.hudVisible = true
         immersive()
         // Device Owner: o quiosque volta sozinho (fora da janela de administração por PIN).
         // Sem Device Owner, a fixação de tela pede confirmação do Android: só ao ligar pelo menu.
@@ -140,6 +141,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        net.jarvis.os.local.AlarmBell.hudVisible = false
         resumed = false
         listener.stop() // microfone nunca fica aberto com o app fora da tela
         micBusy = false

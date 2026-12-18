@@ -812,7 +812,7 @@
     error: function (d) { S.busy = false; note(d.message || 'erro'); render(); },
     local: function (d) { add('jarvis local', d.text || ''); },
     clock: function (d) { S.clock = d.items || []; drawTimers(); if (NAV.page === 'home') drawHome(); },
-    ring: function (d) {
+    ring: function (d) { if (document.activeElement) document.activeElement.blur(); // o teclado cobriria o PARAR
       $('ring-title').textContent = d.kind === 'alarm' ? 'ALARME' : 'TIMER';
       $('ring-label').textContent = d.label || (d.kind === 'alarm' ? '' : 'tempo esgotado');
       show('ring', true);

@@ -24,6 +24,8 @@ class JarvisAdmin : DeviceAdminReceiver()
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // Religar ou atualizar apaga os agendamentos do sistema: refaz antes de tudo, com ou sem início automático.
+        runCatching { net.jarvis.os.local.AlarmBell.schedule(context) }.onFailure { android.util.Log.e("JarvisAlarm", "não reagendado", it) }
         val prefs = context.getSharedPreferences(Kiosk.PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean("autostart", true)) return
         runCatching {

@@ -14,6 +14,15 @@
     <!-- Abrir o JARVIS depois de ligar o aparelho (opcional, no menu). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Alarmes e timers com o app fechado: hora exata, toque em primeiro plano e aviso na tela bloqueada. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Android 11+: visibilidade do serviço de reconhecimento de voz do sistema -->
     <queries>
         <intent>
@@ -76,6 +85,15 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".local.AlarmReceiver" android:exported="false" />
+        <service android:name=".local.RingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity
+            android:name=".RingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
         <!-- Escuta local (Vosk) em processo próprio: se a biblioteca nativa cair, o HUD continua. -->
         <service android:name=".VoiceService" android:exported="false" android:process=":voice" />
     </application>

@@ -1,6 +1,6 @@
 # APK de release
 
-O A20 usa o `app-release.apk` assinado desde 2026-12-18 (1.1.0, versionCode 3). Sem modo de depuração e sem as
+O A20 usa o `app-release.apk` assinado desde 2026-12-18 (1.2.0, versionCode 4). Sem modo de depuração e sem as
 ferramentas de teste do build `debug`.
 
 ## Chave
@@ -41,3 +41,15 @@ adb shell am instrument -w net.jarvis.os.debug.test/android.test.Instrumentation
 adb uninstall net.jarvis.os.debug.test
 adb uninstall net.jarvis.os.debug
 ```
+
+## Alarmes e timers
+
+- `AlarmBell` agenda só o próximo horário com `setAlarmClock`; `AlarmReceiver` sobe o `RingService`, que toca em
+  primeiro plano (timer 1 min, alarme 5 min). É o caminho único, com o app aberto ou fechado.
+- Tela bloqueada: abre a `RingActivity`, só com o motivo e PARAR. O HUD nunca aparece por cima do bloqueio.
+- Religar o celular ou atualizar o app refaz o agendamento (`BootReceiver`), mesmo com "abrir ao ligar" desligado.
+- Limites: celular desligado não toca (toca ao religar, atrasado); depois de religar, o Android só libera o app após o
+  primeiro desbloqueio com PIN; "Forçar parada" apaga o agendamento até abrir o app; Android 13+ pede permissão de notificação, que o
+  app ainda não solicita.
+- Verificado no A20 (2026-12-18): app aberto, em segundo plano, processo encerrado pela atualização, tela apagada com
+  bloqueio. Não testado: reinício do aparelho e espera de várias horas.

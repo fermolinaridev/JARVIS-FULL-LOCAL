@@ -56,8 +56,9 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         context,
         onRing = {
             emit("ring", it)
-            if (voiceEnabled && it.optString("kind") == "timer") speaker.speak(VoiceLibrary.TIME_UP)
+            if (voiceEnabled && it.optString("kind") == "timer" && !it.optBoolean("resumed")) speaker.speak(VoiceLibrary.TIME_UP)
         },
+        onStop = { emit("ring_stop", JSONObject()) },
         onChange = { emit("clock", JSONObject().put("items", it)) },
     )
 
@@ -68,6 +69,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     fun start() {
         clock.publish()
+        clock.publishRinging()
         val p = store.load()
         if (p == null) {
             emit("needs_pairing", JSONObject())

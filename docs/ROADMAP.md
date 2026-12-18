@@ -57,6 +57,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [x] Biblioteca de voz offline: frases fixas sintetizadas pelo Core e guardadas no aparelho
 - [x] Painel do PC (CPU, RAM, GPU via nvidia-smi, disco, rede, uptime)
 - [x] Sincronização de notas com o Core (fase 4, idempotente)
+- [x] Alarmes e timers tocam com o app fechado ou a tela bloqueada (`AlarmBell`, `RELEASE.md`)
 - [x] Notas, timers e alarmes em SQLite (`LocalStore`), com migração do formato antigo
 - [x] Assinatura de release, instalada no A20 (`RELEASE.md`)
 

@@ -1,33 +1,33 @@
 # Status (2026-12-18)
 
-**Fase atual:** 3 — Base Android, MVP em uso. O app JARVIS OS roda no Galaxy A20 ligado ao PC pelo USB:
-pareia, conversa por texto ou voz, fala com a voz do JARVIS, controla mídia/volume, mostra o painel do PC
-e funciona offline (relógio, timers, alarmes, notas, hora e frases faladas). Falta o Wi-Fi real.
-**Branch:** `feat/jarvis-os`, commits locais (nada enviado ao GitHub).
+**Estado:** fases 1–12 do roadmap do JARVIS OS implementadas e testadas no Galaxy A20 pelo USB (detalhes e
+lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação física do usuário (lista abaixo).
+**Branch:** `feat/jarvis-os`, enviado ao GitHub — PR https://github.com/fermolinaridev/JARVIS-FULL-LOCAL/pull/2.
 
 ## Como usar
 
-1. No PC: `start.bat` (já liga `JARVIS_LINK=usb`). O celular no cabo, com depuração USB.
-2. No A20: app **J.A.R.V.I.S.** Já pareado; se pedir, botão **LINK** no HUD do PC → digitar o código → conferir o fingerprint.
-3. Falar: botão do microfone (na 1ª vez o Android pede a permissão; escolha "Durante o uso do app").
-4. Painel do PC: tocar no reator. Menu (☰): voz, notas do aparelho, reconectar, **usar como tela inicial**
-   (opcional: o Home passa a abrir o JARVIS; desfaz pelo mesmo botão), Configurações do Android, desparear.
-5. Offline: "timer de 10 minutos", "alarme às 7", "anota: …", "minhas notas", "que horas são".
+1. PC: `start.bat` (Link USB ligado). A20 no cabo com depuração USB; app **J.A.R.V.I.S.** já pareado.
+2. Tela inicial (Command Center): relógio, clima, PC, bateria, timers, **modos** (normal, dev, jogo, standby,
+   pesquisa), agenda e atalhos: ASSISTENTE, MONITOR, JOGO, DEV, MÍDIA, NOITE, NOTAS, MENU e as páginas
+   personalizadas (Essencial, Gamer, …).
+3. Voz/texto sem PC: timers, alarmes, notas, hora, "modo gamer", "tocar música no celular", "boa noite",
+   "ligue meu computador".
+4. Editor de painéis no PC: `http://127.0.0.1:<porta do HUD>/editor` (fixe a porta com `JARVIS_PORT=8765`).
+5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
 
-## Feito
+## Feito nesta rodada (fases 4–12)
 
-- `link/` — JARVIS Link no Core: TLS com pin, token por aparelho, pareamento, eventos por aparelho,
-  idempotência, política de ferramentas remotas, ações por ID, adb automático. `gpu.py`: GPU pelo `nvidia-smi`.
-- `android/` — app JARVIS OS (Kotlin, AGP 9.2.1, Gradle 9.4.1 via wrapper, sem AndroidX, ~0,9 MB):
-  - `link/`: `PinnedTls`, `LinkClient` (porta do cliente Python), `EventStream` (SSE, reconecta em ≤15 s e busca `/state`),
-    `CredentialStore` (token no Android Keystore), `PairingUri`.
-  - `local/`: `LocalCommands` (parser PT-BR), `LocalClock` (timers/alarmes persistentes, som de alarme), `LocalNotes`.
-  - `JarvisController`, `Speaker` (voz do Core frase a frase), `VoiceLibrary` (frases offline no aparelho),
-    `Listener` (microfone push-to-talk), `MainActivity` (WebView travada, ponte estreita, imersivo, tela acesa).
-  - `assets/hud/index.html`: HUD Lite — relógio, reator (idle/ouvindo/pensando/falando/offline), conversa,
-    mídia/volume com ícones do tema, timers, alerta de alarme, painel do PC, notas, modo ambiente anti burn-in e noturno.
-- HUD desktop: botão **LINK**. `start.bat`: Link USB ligado por padrão.
-- Docs: `API_CONTRACT`, `ARCHITECTURE`, `SECURITY`, `DEVICE_SETUP`, `TELEMETRY`, `PERFORMANCE`, `ROADMAP`, `PHONEBOX_RESEARCH`.
+| Fase | Commit | Doc |
+|---|---|---|
+| 4 Command Center, modos, clima, agenda, sync de notas | 22c050c | `API_CONTRACT.md` |
+| 5 System Monitor detalhado | 07d5a05 | `TELEMETRY.md` |
+| 6 Game Mode (detecção de jogos, PresentMon) | eaec121 | `GAME_MODE.md` |
+| 7 Development Center (git, gh, hooks) | f4a811d | `DEV_CENTER.md` |
+| 8 Media Center (GSMTC no PC, player local) | 0e425dc | `MEDIA.md` |
+| 9 Night Mode e Wake-on-LAN | e038ce0 | `WAKE_ON_LAN.md` |
+| 10 Widgets, templates, editor visual | 3010ad6 | `WIDGETS.md` |
+| 11 Quiosque, PIN, Device Owner opcional, boot | e6a94b4 | `KIOSK.md` |
+| 12 AI Lab: benchmark do Core, tool calling, Kaggle | a2a0c06 | `PERFORMANCE.md` |
 
 ## Testes
 
@@ -36,38 +36,38 @@ venv\Scripts\python.exe -m unittest discover -s tests
 cd android; .\gradlew.bat testDebugUnitTest
 ```
 
-- Python: 73 testes (Link, GPU, voz, ferramentas). Android: 23 testes JVM (pin errado não envia nada, failover,
-  ação derrubada recuperada sem repetir, parser de pareamento e de comandos locais, divisão de frases).
-- No A20 (2026-12-18), verificado com capturas de tela e `dumpsys audio`:
-  - pareamento com confirmação do fingerprint; perguntas respondidas pelo LLM; voz do Core ~14 s após o envio;
-  - timer de 10 s tocou o som de alarme e parou no PARAR; notas e hora offline com o Core desligado;
-  - Core desligado e religado → app volta a USB sozinho (≈15 s); reinstalar mantém o pareamento;
-  - biblioteca de voz: 14 trechos baixados em 72 s (1,7 MB); offline a resposta foi falada na hora;
-  - painel do PC com GPU real (RTX 5060: uso, VRAM, temperatura, consumo); modo ambiente e despertar por toque;
-  - microfone: o pedido de permissão aparece; **o reconhecimento em si não foi testado** (ninguém falou; permissão
-    deixada para o usuário conceder).
-- **Não testado:** Wi-Fi; botões de mídia/volume pelo app (evitei mexer no som do PC à noite; cobertos pelos
-  testes Python); reconhecimento de voz real; cabo desconectado no meio de um pedido.
+Python: 135 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
+Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado está no doc de cada fase.
+
+## Precisa de você
+
+1. **Clima:** cidade/coordenadas (`JARVIS_WEATHER_LAT`/`JARVIS_WEATHER_LON`).
+2. **Downloads:** PresentMon (FPS no Game Mode) e LibreHardwareMonitor (temperatura/clock da CPU).
+3. **Hooks do Claude Code/Codex** nas suas configs (`DEV_CENTER.md` tem o trecho pronto).
+4. **Wake-on-LAN:** BIOS (Power On by PCI-E, ErP desligado) e driver Realtek; hoje o Windows não tem nenhum
+   dispositivo armado para acordar (`WAKE_ON_LAN.md`).
+5. **Wi-Fi do A20:** regra de firewall só para rede privada.
+6. **Microfone e músicas:** conceder as permissões no app; testar a voz falando de verdade.
+7. **Quiosque completo:** `adb shell dpm set-device-owner …` só se quiser (aparelho sem contas; `KIOSK.md`).
+8. **Modelo:** o `qwen3:8b` acertou mais ferramentas (96% x 85%) e é mais lento; decidir se usa no modo dev.
+9. **PIN de teste do quiosque** ficou criado no A20 (2468) porque a tela bloqueou antes de eu apagar: troque
+   pelo menu ou apague com `adb shell run-as net.jarvis.os rm shared_prefs/jarvis_kiosk.xml`.
 
 ## Limitações conhecidas
 
-- Timers/alarmes só tocam com o app aberto (ele é o terminal dedicado; launcher/quiosque é a fase 11).
-- Notas offline ficam no aparelho; a sincronização com o Core é a fase 7.
-- O reconhecimento de voz usa o serviço do Google; sem o pacote PT-BR offline, o áudio pode ir para a rede.
-- Temperatura da CPU indisponível no Windows (psutil). Painel Edge da Samsung (alça cinza à direita) pode
-  marcar o AMOLED: desligue em Configurações → Tela → Painéis Edge.
-- `adb shell svc power stayon usb` foi ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de debug (assinatura de desenvolvimento).
+- Diálogos nativos do HUD (título J.A.R.V.I.S., PIN oculto) compilados mas não vistos no aparelho (tela bloqueada).
+- FPS real não medido (sem PresentMon); impacto em FPS com protocolo pronto, não executado.
+- Notebook do Kaggle não executado (precisa da sua conta).
+- `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
+- APK de debug.
 
 ## Reverter
 
-- Desligar o Link: `set JARVIS_LINK=off` antes do `start.bat`; rodando `main.py` direto o padrão é `off`.
-- Revogar tudo e trocar o certificado: fechar o JARVIS e apagar `link_data/`.
-- App: desinstalar `net.jarvis.os` (`adb uninstall net.jarvis.os`) apaga token, notas, timers e a voz offline.
-- Código: o branch `feat/jarvis-os` não foi mesclado; `main` continua intacta.
+- Link: `set JARVIS_LINK=off`. Layout: apagar `link_data/layout.json` (volta ao padrão).
+- App: `adb uninstall net.jarvis.os` apaga token, notas, timers, layout, PIN e a voz offline.
+- Código: `main` intacta; tudo em `feat/jarvis-os` (PR #2).
 
 ## Próximo passo
 
-1. Testar o reconhecimento de voz falando com o app (e instalar o pacote PT-BR offline do Google, se faltar).
-2. Wi-Fi a partir do A20: `JARVIS_LINK=lan` + regra do firewall só para rede privada (precisa da sua autorização).
-3. Fase 3/11: QR no app, launcher dedicado com saída administrativa, palavra de ativação "JARVIS".
+Itens 1–7 acima (cada um destrava uma parte já pronta), depois: QR no app, palavra de ativação "JARVIS",
+atalhos determinísticos para as falhas de tool calling do 4b (`PERFORMANCE.md`), APK assinado de release.

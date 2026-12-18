@@ -8,16 +8,16 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 | 0 — Voz (antiga fase 1) | **Concluída** para o JARVIS OS: XTTS-v2 em CPU por padrão, preservado. Pendências de voz abaixo não bloqueiam |
 | 1 — Auditoria e referência | **Concluída**: `PROJECT_AUDIT.md`, `PHONEBOX_RESEARCH.md`, `ARCHITECTURE.md`, `API_CONTRACT.md` |
 | 2 — JARVIS Link | **Concluído pelo USB** (Core + app no A20); falta o Wi-Fi real |
-| 3 — Base Android | **MVP em uso no A20**: conversa por texto/voz, voz do JARVIS, offline, painel do PC; faltam itens abaixo |
-| 4 — Assistant e Command Center | Pendente |
-| 5 — System Monitor (NVML, telemetria central) | **Iniciado**: GPU via `nvidia-smi` e painel no app |
-| 6 — Game Mode (PresentMon, FrameView, detecção de jogos) | Pendente |
-| 7 — Development Center | Pendente |
-| 8 — Media Center | Pendente |
-| 9 — Night Mode, autonomia, Wake-on-LAN | Pendente |
-| 10 — Widgets, templates, editor visual | Pendente |
-| 11 — Launcher, quiosque, Device Owner | **Iniciado**: o app pode ser escolhido como tela inicial (opcional, saída pelo menu) |
-| 12 — Pesquisa, benchmarks, Kaggle | Pendente |
+| 3 — Base Android | **MVP em uso no A20**; faltam QR, palavra de ativação, Room, APK de release |
+| 4 — Assistant e Command Center | **Concluída** (22c050c): modos com estado real, clima (falta a cidade), agenda, sync de notas |
+| 5 — System Monitor | **Concluída** (07d5a05; coleta de processos 100× mais barata na fase 12). CPU temp só com LibreHardwareMonitor |
+| 6 — Game Mode | **Concluída** sem FPS real (eaec121): falta instalar o PresentMon; FrameView não integrado |
+| 7 — Development Center | **Concluída** (f4a811d); hooks não instalados nas suas configs |
+| 8 — Media Center | **Concluída** (0e425dc); permissão de músicas e controles do PC não acionados no teste |
+| 9 — Night Mode, Wake-on-LAN | **Concluída** (e038ce0); despertar físico depende de BIOS/driver |
+| 10 — Widgets, templates, editor visual | **Concluída** (3010ad6) |
+| 11 — Launcher, quiosque, Device Owner | **Concluída sem Device Owner** (e6a94b4): fixação + PIN testados; Lock Task completo não testado |
+| 12 — Pesquisa, benchmarks, Kaggle | **Concluída em parte** (a2a0c06): custo do Core e tool calling medidos; Kaggle e FPS não executados |
 
 ## Fase 2 — JARVIS Link
 
@@ -53,7 +53,8 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [x] Funções offline: timers, alarmes (som de alarme do aparelho), notas e hora; fallback local quando o Core cai
 - [x] Biblioteca de voz offline: frases fixas sintetizadas pelo Core e guardadas no aparelho
 - [x] Painel do PC (CPU, RAM, GPU via nvidia-smi, disco, rede, uptime)
-- [ ] Armazenamento local estruturado (Room/SQLite) e sincronização de notas com o Core (fase 7)
+- [x] Sincronização de notas com o Core (fase 4, idempotente)
+- [ ] Armazenamento local estruturado (Room/SQLite)
 - [ ] Assinatura de release (hoje só APK de debug)
 
 ## Voz — pendências herdadas (não bloqueiam o JARVIS OS)
@@ -62,6 +63,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [ ] Streaming real em `/api/tts`; cancelamento no servidor; descarregar o modelo
 - [x] Biblioteca de respostas offline com a voz atual (no Android, `VoiceLibrary`) — a voz definitiva ainda depende da avaliação auditiva
 
-## Documentos previstos
+## Documentos por fase
 
-`TELEMETRY.md` criado (GPU já disponível). `GAME_MODE.md` (fase 6) será criado quando essa fase começar.
+`TELEMETRY.md` (5), `GAME_MODE.md` (6), `DEV_CENTER.md` (7), `MEDIA.md` (8), `WAKE_ON_LAN.md` (9), `WIDGETS.md` (10),
+`KIOSK.md` (11), `PERFORMANCE.md` seção "Fase 12". Estado curto: `STATUS.md`.

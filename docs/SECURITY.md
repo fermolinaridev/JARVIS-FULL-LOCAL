@@ -68,3 +68,17 @@
   (Google no A20), que pode usar a rede se o pacote PT-BR offline não estiver instalado.
 - **Dados locais:** notas, timers e alarmes em SharedPreferences privadas, fora de backup.
 - **Limitações:** APK de debug (assinatura de desenvolvimento); sem testes automatizados no Android ainda.
+
+## Superfícies novas das fases 4–12 (2026-12-18)
+
+| Superfície | Proteção |
+|---|---|
+| `POST /api/v1/dev/hook` (agentes de código) | só no listener 127.0.0.1, chave local `link_data/dev_hook.key`, limite de taxa; o script fixa o certificado do Core; só metadados (sem prompt, comando, caminho ou token — testado) |
+| Pedidos de permissão dos agentes | só avisam no celular; nunca aprovam nada |
+| Modos operacionais | `POST /modes/set` exige escopo `actions` e é idempotente; só descarrega o modelo do próprio JARVIS |
+| Layout (`/api/v1/layout`) | aparelho só lê; gravação só pelo editor local (Host/Origin do HUD); tipos e tamanhos fechados, cores `#rrggbb`, nomes sem marcação; atalhos só com IDs do catálogo de ações e parâmetros validados |
+| Mídia do PC | API oficial GSMTC; nada vai para o LLM; sem controle por voz do Spotify (só abre o app oficial) |
+| Wake-on-LAN | só broadcast na rede local; o Core apenas informa o MAC a aparelhos pareados; nada exposto à internet; diagnóstico do Windows só de leitura |
+| Quiosque | PIN PBKDF2 com sal e espera crescente após 3 erros; configurações, tela inicial e despareamento pedem PIN; menu de energia sempre disponível; Device Owner só por ação manual do usuário, com botão para devolver o aparelho |
+| Coleta nativa de processos | só leitura (`NtQuerySystemInformation`); sem abrir processos, sem ler memória de outros programas |
+| Avaliação de modelos (`research/`) | dados sintéticos; nenhum dado pessoal no Kaggle |

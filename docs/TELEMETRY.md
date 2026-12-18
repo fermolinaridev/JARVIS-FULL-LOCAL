@@ -51,4 +51,5 @@ por CPU. No rodapé, a lista do que não tem sensor.
 - O programa pede administrador (UAC) para ler os sensores da CPU e pode pedir para instalar o driver PawnIO.
   Driver de kernel é decisão do usuário; alguns anti-cheats não gostam de drivers de monitoramento — se um jogo
   reclamar, feche o LHM antes de jogar.
+- `scripts/setup_sensors_admin.ps1` abre o LHM como administrador junto com a liberação do PresentMon.
 - Se o Windows perguntar sobre o firewall ao abrir o LHM, **não** libere: o JARVIS lê só pelo localhost.

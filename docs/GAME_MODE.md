@@ -78,3 +78,5 @@ jogo real e do PresentMon instalado. **Nenhum número de impacto em FPS foi medi
   rodar o JARVIS como administrador: pôr o usuário no grupo **Performance Log Users** (SID `S-1-5-32-559`;
   no Windows em português, "Usuários do log de desempenho") e sair/entrar na conta:
   `Add-LocalGroupMember -SID S-1-5-32-559 -Member $env:USERNAME` (PowerShell como administrador).
+  Atalho: `scripts/setup_sensors_admin.ps1` faz isso e abre o LibreHardwareMonitor com **um** UAC
+  (não mexe em firewall, serviços nem inicialização; o próprio arquivo diz como desfazer).

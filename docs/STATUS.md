@@ -43,7 +43,8 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 
 1. **Clima:** cidade/coordenadas (`JARVIS_WEATHER_LAT`/`JARVIS_WEATHER_LON`).
 2. **PresentMon e LibreHardwareMonitor** já baixados e verificados em `tools/`; falta liberar: grupo
-   Performance Log Users para o PresentMon e abrir o LHM como administrador (`GAME_MODE.md`, `TELEMETRY.md`).
+   Performance Log Users para o PresentMon e abrir o LHM como administrador (`GAME_MODE.md`, `TELEMETRY.md`). Atalho pronto na área de trabalho
+   "JARVIS - liberar sensores" → `scripts/setup_sensors_admin.ps1` (um UAC, depois sair/entrar na conta).
 3. **Hooks do Claude Code/Codex** nas suas configs (`DEV_CENTER.md` tem o trecho pronto).
 4. **Wake-on-LAN:** BIOS (Power On by PCI-E, ErP desligado) e driver Realtek; hoje o Windows não tem nenhum
    dispositivo armado para acordar (`WAKE_ON_LAN.md`).

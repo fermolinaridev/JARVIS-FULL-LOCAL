@@ -1,0 +1,25 @@
+# APK de release
+
+O A20 usa o `app-release.apk` assinado desde 2026-12-18 (1.0.0, versionCode 2). Sem modo de depuração e sem as
+ferramentas de teste do build `debug`.
+
+## Chave
+
+- Fica fora do repositório: `%USERPROFILE%\.jarvis-os\` (`jarvis-release.p12` e `signing.properties`, com a senha).
+  Só o usuário do Windows tem acesso. Outro caminho: variável `JARVIS_SIGNING` apontando para o `.properties`.
+- **Guarde uma cópia dessa pasta em local seguro.** Sem a chave não dá para atualizar o app: só desinstalando, o que
+  apaga pareamento, notas e ajustes do celular. Nunca envie a pasta ao Git.
+- SHA-256 do certificado: `1a9264cbae1e3ee65a685d15a86c044b87a93bf40418c76658fe7e0f51a2f891`.
+
+## Atualizar
+
+1. Aumente `versionCode` em `android/app/build.gradle.kts`.
+2. `cd android; .\gradlew.bat testDebugUnitTest assembleRelease`
+3. `..\scripts\install_apk.ps1 app\build\outputs\apk\release\app-release.apk` (mantém os dados)
+
+Sem a chave, o build gera `app-release-unsigned.apk`, que não instala.
+
+## Desenvolvimento
+
+O build `debug` é outro app (`net.jarvis.os.debug`): instala ao lado, com pareamento próprio. Não deixe os dois abertos.
+`run-as` e o `WakeEvalReceiver` só funcionam nele.

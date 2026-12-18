@@ -1,5 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
+}
+
+// Chave de release fora do projeto (docs/RELEASE.md). Sem ela, o release sai sem assinatura.
+val signing = Properties().apply {
+    val f = file(System.getenv("JARVIS_SIGNING") ?: "${System.getProperty("user.home")}/.jarvis-os/signing.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
 }
 
 android {
@@ -12,14 +20,23 @@ android {
         // 24 cobre o Galaxy A20 (API 30) e os aparelhos secundários mais antigos.
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // libvosk: sem emulador x86
     }
 
+    if (signing.isNotEmpty()) signingConfigs.create("release") {
+        storeFile = file(signing.getProperty("storeFile"))
+        storePassword = signing.getProperty("storePassword")
+        keyAlias = signing.getProperty("keyAlias")
+        keyPassword = signing.getProperty("storePassword")
+    }
+
     buildTypes {
+        debug { applicationIdSuffix = ".debug" } // instala ao lado do release, sem apagar os dados dele
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = false // JNA usa reflexão; o tamanho é quase todo do modelo de voz
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

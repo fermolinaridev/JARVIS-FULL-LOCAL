@@ -32,7 +32,7 @@ adb shell dpm set-device-owner net.jarvis.os/.JarvisAdmin
 
 ## Atualização do APK
 
-`adb install -r app-debug.apk`. Mantém pareamento, notas, layout e PIN. Depois de atualizar, o app volta a abrir
+`adb install -r app-release.apk`. Mantém pareamento, notas, layout e PIN. Depois de atualizar, o app volta a abrir
 (`MY_PACKAGE_REPLACED`), se "abrir ao ligar" estiver ligado.
 
 ## Verificado no A20 (2026-12-18, sem Device Owner)

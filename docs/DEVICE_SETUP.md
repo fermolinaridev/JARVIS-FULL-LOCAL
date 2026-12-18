@@ -15,12 +15,14 @@
 
 ```powershell
 cd android
-.\gradlew.bat assembleDebug
-..\scripts\install_apk.ps1 app\build\outputs\apk\debug\app-debug.apk
+.\gradlew.bat assembleRelease
+..\scripts\install_apk.ps1 app\build\outputs\apk\release\app-release.apk
 ```
 
 Precisa de JDK 17+ (há o Microsoft JDK 21) e do SDK com `platforms;android-36` e `build-tools;36.0.0`
 (`android/local.properties` aponta para ele e não vai para o Git). O wrapper baixa o Gradle 9.4.1 na primeira vez.
+
+Assinatura, cópia da chave e versão de desenvolvimento: `RELEASE.md`.
 
 Pareamento: no PC, `JARVIS_LINK=usb` + botão **LINK** no HUD; no app, digitar o código, conferir o
 fingerprint com o do HUD e tocar **CONFERE**. Reinstalar o APK (`install -r`) mantém o pareamento.

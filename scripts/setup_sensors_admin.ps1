@@ -6,6 +6,9 @@
 #      sem rodar o JARVIS como administrador. Vale depois de sair e entrar na conta.
 #   2. Abre o LibreHardwareMonitor (tools\lhm) como administrador. Ele pode
 #      oferecer instalar o driver PawnIO: a decisao e sua.
+#      Antes de abrir, liga a senha do servidor web dele (nova a cada execucao):
+#      sem senha, qualquer pagina aberta no navegador poderia mandar comandos as
+#      ventoinhas. Se o LHM de tools\lhm ja estiver aberto, ele e reiniciado.
 #
 # Nao altera firewall, servicos, BIOS nem inicializacao automatica.
 # Para desfazer o item 1 (PowerShell como administrador):
@@ -48,12 +51,34 @@ if ($already) {
 
 # 2. LibreHardwareMonitor como administrador
 if (Test-Path $lhm) {
-    if (Get-Process -Name 'LibreHardwareMonitor' -ErrorAction SilentlyContinue) {
-        Write-Host '[ok] LibreHardwareMonitor ja esta aberto.' -ForegroundColor Green
-    } else {
-        Start-Process -FilePath $lhm -WorkingDirectory (Split-Path $lhm)
-        Write-Host '[ok] LibreHardwareMonitor aberto (fica na bandeja, perto do relogio).' -ForegroundColor Green
+    $running = Get-Process -Name 'LibreHardwareMonitor' -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $lhm }
+    if ($running) {
+        $running | Stop-Process -Force
+        $running | Wait-Process -Timeout 10
     }
+    $cfg = Join-Path (Split-Path $lhm) 'LibreHardwareMonitor.config'
+    $xml = New-Object System.Xml.XmlDocument
+    $xml.Load($cfg)
+    $settings = $xml.SelectSingleNode('/configuration/appSettings')
+    $bytes = New-Object byte[] 24
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $values = @{
+        authenticationEnabled  = 'true'
+        authenticationUserName = 'jarvis'
+        authenticationPassword = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+    }
+    foreach ($k in $values.Keys) {
+        $node = $settings.SelectSingleNode("add[@key='$k']")
+        if (-not $node) {
+            $node = $xml.CreateElement('add')
+            $node.SetAttribute('key', $k)
+            [void]$settings.AppendChild($node)
+        }
+        $node.SetAttribute('value', $values[$k])
+    }
+    $xml.Save($cfg)
+    Start-Process -FilePath $lhm -WorkingDirectory (Split-Path $lhm)
+    Write-Host '[ok] LibreHardwareMonitor aberto com senha (fica na bandeja, perto do relogio).' -ForegroundColor Green
     Write-Host '     Se ele pedir para instalar o driver PawnIO, a escolha e sua.'
     Write-Host '     Se o Windows perguntar sobre o firewall, clique em Cancelar: o JARVIS le so pelo proprio PC.'
 } else {

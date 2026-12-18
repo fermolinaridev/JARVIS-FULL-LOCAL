@@ -46,10 +46,17 @@ por CPU. No rodapé, a lista do que não tem sensor.
 
 - `tools/lhm/` (release oficial v0.9.6, `LibreHardwareMonitor.zip`, SHA-256 `086d9f1b…529c001` igual ao
   publicado; o executável não é assinado, como em todas as versões do projeto).
-- `tools/lhm/LibreHardwareMonitor.config`: servidor web **só em 127.0.0.1:8085**, sem autenticação (não sai do PC),
+- `tools/lhm/LibreHardwareMonitor.config`: servidor web na porta 8085 **com senha**,
   inicia minimizado na bandeja. O `start.bat` define `JARVIS_LHM_URL` sozinho quando a pasta existe.
 - O programa pede administrador (UAC) para ler os sensores da CPU e pode pedir para instalar o driver PawnIO.
   Driver de kernel é decisão do usuário; alguns anti-cheats não gostam de drivers de monitoramento — se um jogo
   reclamar, feche o LHM antes de jogar.
-- `scripts/setup_sensors_admin.ps1` abre o LHM como administrador junto com a liberação do PresentMon.
+- `scripts/setup_sensors_admin.ps1` reabre o LHM como administrador e liga a senha do servidor web.
+- **O `listenerIp=127.0.0.1` não funciona na 0.9.6:** ele só aceita IPs listados para o nome do PC e, sem achar,
+  escuta em todas as interfaces (`http://+:8085/`). Quem barra a rede é o firewall do Windows (testado do A20 pelo
+  Wi-Fi: sem resposta). O servidor também aceita comandos de ventoinha (`Sensor?action=Set`) por GET, então sem
+  senha uma página aberta no navegador poderia tentar usá-los: por isso a senha.
+- A senha muda a cada abertura (o LHM grava o SHA-256 do que leu). O Core relê o `.config` quando recebe 401.
+- Clock dos núcleos: na 0.9.6 os sensores se chamam "CPU Core #n" (antes "P-Core #n"); o Core aceita os dois.
+- O LHM não abre com o Windows: depois de reiniciar o PC, use o atalho "JARVIS - liberar sensores".
 - Se o Windows perguntar sobre o firewall ao abrir o LHM, **não** libere: o JARVIS lê só pelo localhost.

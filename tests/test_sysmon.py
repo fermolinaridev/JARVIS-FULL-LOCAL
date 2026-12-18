@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from link.gpu import GpuSampler  # noqa: E402
-from link.sysmon import SystemSampler, parse_lhm  # noqa: E402
+from link.sysmon import SystemSampler, lhm_credentials, parse_lhm  # noqa: E402
 from test_features import ModeCore  # noqa: E402
 from test_link import LinkTestBase  # noqa: E402
 
@@ -25,7 +26,7 @@ LHM = {"Text": "Sensor", "Children": [{"Text": "PC", "Children": [
         {"Text": "Clocks", "Children": [
             {"Text": "Bus Speed", "Value": "100,0 MHz", "Type": "Clock", "SensorId": "/intelcpu/0/clock/0"},
             {"Text": "P-Core #1", "Value": "4000,0 MHz", "Type": "Clock", "SensorId": "/intelcpu/0/clock/1"},
-            {"Text": "P-Core #2", "Value": "4200,0 MHz", "Type": "Clock", "SensorId": "/intelcpu/0/clock/2"}]},
+            {"Text": "CPU Core #2", "Value": "4200,0 MHz", "Type": "Clock", "SensorId": "/intelcpu/0/clock/2"}]},
         {"Text": "Temperatures", "Children": [
             {"Text": "Core Max", "Value": "70,0 °C", "Type": "Temperature", "SensorId": "/intelcpu/0/temperature/7"},
             {"Text": "CPU Package", "Value": "68,5 °C", "Type": "Temperature", "SensorId": "/intelcpu/0/temperature/6"}]},
@@ -52,6 +53,20 @@ class ParseLhmTest(unittest.TestCase):
         out = parse_lhm({"Text": "Sensor", "Children": []})
         self.assertEqual(out, {"cpu_temperature_c": None, "cpu_power_w": None, "cpu_clock_mhz": None,
                                "disk_temperatures": None})
+
+
+class LhmCredentialsTest(unittest.TestCase):
+    def test_reads_only_when_enabled(self):
+        tpl = ('<configuration><appSettings><add key="authenticationEnabled" value="{}" />'
+               '<add key="authenticationUserName" value="jarvis" />'
+               '<add key="authenticationPassword" value="abc" /></appSettings></configuration>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.config"
+            self.assertIsNone(lhm_credentials(p))
+            p.write_text(tpl.format("false"), encoding="utf-8")
+            self.assertIsNone(lhm_credentials(p))
+            p.write_text(tpl.format("true"), encoding="utf-8")
+            self.assertEqual(lhm_credentials(p), ("jarvis", "abc"))
 
 
 class LhmUrlTest(unittest.TestCase):

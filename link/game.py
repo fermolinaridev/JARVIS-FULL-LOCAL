@@ -16,6 +16,7 @@ eventos ETW públicos do Windows, que é o que os próprios fabricantes usam.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import shutil
@@ -56,7 +57,8 @@ class FrameStats:
     """Agrega quadros no PC (nunca manda quadro a quadro ao celular).
 
     Metodologia (documentada em GAME_MODE.md):
-    - FPS atual: quadros do último 1 s.
+    - FPS atual: quadros do último 1 s até o quadro mais recente (o PresentMon entrega
+      em blocos); sem quadro há mais de STALE_S, fica nulo.
     - FPS médio: quadros / tempo, na janela móvel (60 s).
     - 1% low e 0,1% low: FPS equivalente à MÉDIA dos 1% (0,1%) piores
       frametimes da janela: 1000 / média(piores). Pega engasgos que um
@@ -66,6 +68,7 @@ class FrameStats:
     """
 
     WINDOW_S = 60.0
+    STALE_S = 2.0
     MAX_FRAMES = 30000
 
     def __init__(self) -> None:
@@ -74,15 +77,20 @@ class FrameStats:
         self._graph: deque[float] = deque(maxlen=120)  # frametime médio a cada 0,5 s (gráfico)
         self._bucket: list[float] = []
         self._bucket_t = 0.0
+        self._clock: tuple[float, float] | None = None  # (relógio da fonte, chegada) do último quadro
         self.latency_ms: float | None = None
         self.started = time.monotonic()
 
     def add(self, frame_ms: float | None, displayed: bool, generated: bool, now: float | None = None,
-            latency_ms: float | None = None) -> None:
+            latency_ms: float | None = None, source_s: float | None = None) -> None:
+        """`source_s`: horário do quadro no relógio do PresentMon (ele entrega em blocos)."""
         if frame_ms is None or not (0 < frame_ms < 5000):
             return
-        now = time.monotonic() if now is None else now
+        arrival = now = time.monotonic() if now is None else now
+        if source_s is not None:
+            now = source_s
         with self._lock:
+            self._clock = (now, arrival)
             self._frames.append((now, frame_ms, displayed, generated))
             if latency_ms is not None:
                 self.latency_ms = latency_ms
@@ -101,12 +109,16 @@ class FrameStats:
     def snapshot(self, now: float | None = None) -> dict[str, Any]:
         now = time.monotonic() if now is None else now
         with self._lock:
+            if self._clock:
+                now = self._clock[0] + (now - self._clock[1])
             win = [f for f in self._frames if now - f[0] <= self.WINDOW_S]
             graph = list(self._graph)
             latency = self.latency_ms
         rendered = [f for f in win if not f[3]]
-        last1 = [f for f in rendered if now - f[0] <= 1.0]
-        disp1 = [f for f in win if f[2] and now - f[0] <= 1.0]
+        newest = max((f[0] for f in win), default=now)
+        ref = newest if now - newest <= self.STALE_S else now
+        last1 = [f for f in rendered if ref - f[0] < 1.0]
+        disp1 = [f for f in win if f[2] and ref - f[0] < 1.0]
         out: dict[str, Any] = {
             "fps_current": None, "fps_average": None, "fps_1_percent_low": None, "fps_0_1_percent_low": None,
             "rendered_fps": None, "displayed_fps": None, "frame_time_ms": None, "frame_time_graph_ms": graph,
@@ -196,6 +208,14 @@ def find_presentmon() -> str | None:
     return None
 
 
+def _text_stream(raw: Any) -> Any:
+    """PresentMon 2.6 escreve UTF-16 com BOM quando redirecionado; versões anteriores, UTF-8."""
+    if isinstance(raw, io.TextIOBase):
+        return raw
+    utf16 = raw.peek(2)[:2] in (b"\xff\xfe", b"\xfe\xff")
+    return io.TextIOWrapper(raw, encoding="utf-16" if utf16 else "utf-8-sig", errors="replace", newline="")
+
+
 class PresentMonProvider:
     name = "presentmon"
     SESSION = "JARVIS_PresentMon"  # nome próprio: nunca derruba a sessão de outro programa
@@ -225,8 +245,7 @@ class PresentMonProvider:
             args += ["--process_id", str(pid)] if pid else ["--process_name", process_name]
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
             try:
-                self.proc = self.popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                       encoding="utf-8", errors="replace", creationflags=flags)
+                self.proc = self.popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
             except OSError as e:
                 self.error = f"PresentMon não iniciou: {e}"
                 self.proc = None
@@ -236,9 +255,9 @@ class PresentMonProvider:
             return True
 
     def _read(self, proc: Any, stats: FrameStats) -> None:
-        reader = csv.reader(proc.stdout)
         cols: CsvFrames | None = None
         try:
+            reader = csv.reader(_text_stream(proc.stdout))
             for row in reader:
                 if not row:
                     continue
@@ -247,14 +266,15 @@ class PresentMonProvider:
                         cols = CsvFrames(row)
                     continue
                 ft, disp, gen, lat, _, _ = cols.frame(row)
-                stats.add(ft, disp, gen, latency_ms=lat)
+                t_ms = cols.num(row, "TimeInMs")
+                stats.add(ft, disp, gen, latency_ms=lat, source_s=None if t_ms is None else t_ms / 1000)
         except (OSError, ValueError):
             pass
         code = proc.poll()
         if code not in (None, 0) and self.proc is proc:
             err = ""
             try:
-                err = (proc.stderr.read() or "")[-300:]
+                err = (_text_stream(proc.stderr).read() or "")[-300:]
             except Exception:  # noqa: BLE001
                 pass
             self.error = ("sem permissão para ETW: rode como administrador ou entre no grupo "

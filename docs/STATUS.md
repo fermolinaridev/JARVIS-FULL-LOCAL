@@ -36,15 +36,16 @@ venv\Scripts\python.exe -m unittest discover -s tests
 cd android; .\gradlew.bat testDebugUnitTest
 ```
 
-Python: 135 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
+Python: 139 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
 Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado está no doc de cada fase.
 
 ## Precisa de você
 
 1. **Clima:** cidade/coordenadas (`JARVIS_WEATHER_LAT`/`JARVIS_WEATHER_LON`).
-2. **PresentMon e LibreHardwareMonitor** já baixados e verificados em `tools/`; falta liberar: grupo
-   Performance Log Users para o PresentMon e abrir o LHM como administrador (`GAME_MODE.md`, `TELEMETRY.md`). Atalho pronto na área de trabalho
-   "JARVIS - liberar sensores" → `scripts/setup_sensors_admin.ps1` (um UAC, depois sair/entrar na conta).
+2. **Sensores:** FPS e temperatura/clock/potência da CPU funcionando no A20 (2026-12-18). Falta rodar o atalho
+   "JARVIS - liberar sensores" mais uma vez para ligar a **senha do LHM** (`TELEMETRY.md`), e de novo após
+   cada reinício do PC. Falta também testar o FPS com um jogo real e instalar no A20 o APK com o ajuste do
+   cabeçalho DISCOS.
 3. **Hooks do Claude Code/Codex** nas suas configs (`DEV_CENTER.md` tem o trecho pronto).
 4. **Wake-on-LAN:** BIOS (Power On by PCI-E, ErP desligado) e driver Realtek; hoje o Windows não tem nenhum
    dispositivo armado para acordar (`WAKE_ON_LAN.md`).

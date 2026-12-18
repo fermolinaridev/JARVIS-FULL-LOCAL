@@ -107,7 +107,7 @@ ROUTES = {
 
 def r_game_telemetry(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
     from .game import game_telemetry
-    base = svc.telemetry()
+    base = svc.telemetry(detail=True)  # inclui a temperatura da CPU (LHM)
     h._json(200, game_telemetry(svc.game, base.get("gpu"), base))
 
 

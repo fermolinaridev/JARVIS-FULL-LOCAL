@@ -19,15 +19,42 @@ import os
 import re
 import threading
 import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
 Fetcher = Callable[[str], Any]
 
 
+LHM_CONFIG = Path(__file__).resolve().parent.parent / "tools" / "lhm" / "LibreHardwareMonitor.config"
+_lhm_auth: tuple[str, str] | None = None
+
+
+def lhm_credentials(path: Path | None = None) -> tuple[str, str] | None:
+    """Usuário e senha do servidor web do LHM em tools/lhm, ou None.
+
+    A senha válida é o próprio texto do arquivo no momento em que o LHM abriu: ele
+    aplica SHA-256 ao que lê e grava o hash ao fechar, então o valor muda a cada
+    abertura. Por isso nunca é copiada para outro lugar, só relida (ver TELEMETRY.md).
+    """
+    try:
+        kv = {e.get("key"): e.get("value") or "" for e in ET.parse(path or LHM_CONFIG).iter("add")}
+    except (OSError, ET.ParseError):
+        return None
+    if kv.get("authenticationEnabled", "").lower() != "true" or not kv.get("authenticationPassword"):
+        return None
+    return kv.get("authenticationUserName", ""), kv["authenticationPassword"]
+
+
 def _default_fetch(url: str) -> Any:
+    """`url` já foi restrita a localhost por lhm_url(); a senha não sai do PC."""
+    global _lhm_auth
     import requests
-    r = requests.get(url, timeout=1.5)
+    r = requests.get(url, timeout=1.5, auth=_lhm_auth, allow_redirects=False)
+    if r.status_code == 401:
+        _lhm_auth = lhm_credentials()
+        r = requests.get(url, timeout=1.5, auth=_lhm_auth, allow_redirects=False)
     r.raise_for_status()
     return r.json()
 
@@ -69,7 +96,7 @@ def parse_lhm(tree: dict[str, Any]) -> dict[str, Any]:
                 out["cpu_temperature_c"] = v
             elif typ == "Power" and text in ("CPU Package", "Package"):
                 out["cpu_power_w"] = v
-            elif typ == "Clock" and re.fullmatch(r"(P-)?Core #\d+", text):
+            elif typ == "Clock" and re.fullmatch(r"(CPU |P-)?Core #\d+", text):
                 core_clocks.append(v)
         elif sid.startswith(("/nvme/", "/hdd/", "/ssd/")) and typ == "Temperature" and hw_name:
             out["disk_temperatures"].setdefault(hw_name, v)

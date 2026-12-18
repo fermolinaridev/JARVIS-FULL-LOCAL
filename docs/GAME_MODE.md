@@ -46,7 +46,7 @@ O JARVIS usa uma sessão ETW com nome próprio (`JARVIS_PresentMon`): nunca ence
 ## Metodologia (`FrameStats`)
 
 - **Janela**: últimos 60 s, no máximo 30 000 quadros (buffer circular). Nada cresce sem limite.
-- **FPS atual**: quadros renderizados no último 1 s. **Frametime**: média do último 1 s.
+- **FPS atual**: quadros renderizados no último 1 s, pelo horário do próprio quadro (`TimeInMs`). **Frametime**: média do último 1 s.
 - **FPS médio**: quadros renderizados / duração da janela.
 - **1% low / 0,1% low**: `1000 / média dos 1% (0,1%) piores frametimes` da janela. O 1% exige 100+ quadros e o
   0,1% exige 1000+; antes disso o valor é `null`. (Um percentil exato pode deixar de fora engasgos que somam
@@ -80,3 +80,7 @@ jogo real e do PresentMon instalado. **Nenhum número de impacto em FPS foi medi
   `Add-LocalGroupMember -SID S-1-5-32-559 -Member $env:USERNAME` (PowerShell como administrador).
   Atalho: `scripts/setup_sensors_admin.ps1` faz isso e abre o LibreHardwareMonitor com **um** UAC
   (não mexe em firewall, serviços nem inicialização; o próprio arquivo diz como desfazer).
+- **Conferido em 2026-12-18**, sem administrador: janela WPF animada no PC → A20 com 165 FPS, 6,1 ms, 1% low 143,
+  0,1% low 108, e sessão encerrada sozinha ao fechar. Ainda **não** conferido com um jogo real nem com anti-cheat.
+- A 2.6.1 escreve UTF-16 quando redirecionada e entrega os quadros em blocos; o Core trata os dois casos.
+- Apps que desenham em outro processo (Electron, navegadores) mostram "SEM FPS". Jogos não costumam fazer isso.

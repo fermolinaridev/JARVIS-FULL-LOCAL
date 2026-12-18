@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -120,6 +121,38 @@ class CsvTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(p.stats.snapshot()["frames_in_window"], 300)
 
+    def test_provider_reads_real_presentmon_encodings(self):
+        # A 2.6.1 real escreve UTF-16 LE com BOM no stdout redirecionado.
+        text = "Application,ProcessID,MsBetweenPresents,MsBetweenDisplayChange\r\n" + "g.exe,42,10.0,10.0\r\n" * 50
+        for enc in ("utf-16", "utf-8"):
+            proc = mock.Mock(stdout=io.BufferedReader(io.BytesIO(text.encode(enc))))
+            proc.poll.return_value = None
+            p = PresentMonProvider(exe="PresentMon.exe")
+            p._read(proc, p.stats)
+            self.assertEqual(p.stats.snapshot()["frames_in_window"], 50, enc)
+
+    def test_buffered_frames_use_their_own_timestamps(self):
+        # 3 s a 15 FPS entregues de uma vez: o FPS é 15, não 45.
+        rows = "".join(f"g.exe,42,{i * 66.667:.3f},66.667,66.667\r\n" for i in range(45))
+        text = "Application,ProcessID,TimeInMs,MsBetweenPresents,MsBetweenDisplayChange\r\n" + rows
+        proc = mock.Mock(stdout=io.BufferedReader(io.BytesIO(text.encode("utf-16"))))
+        proc.poll.return_value = None
+        p = PresentMonProvider(exe="PresentMon.exe")
+        p._read(proc, p.stats)
+        s = p.stats.snapshot()
+        self.assertIn(s["fps_current"], (15, 16))
+        self.assertAlmostEqual(s["fps_average"], 15, delta=0.5)
+        self.assertIsNone(p.stats.snapshot(now=time.monotonic() + 10)["fps_current"])
+
+    def test_utf16_access_denied_is_explained(self):
+        proc = mock.Mock(stdout=io.BufferedReader(io.BytesIO(b"")),
+                         stderr=io.BufferedReader(io.BytesIO("error: access denied".encode("utf-16"))))
+        proc.poll.return_value = 6
+        p = PresentMonProvider(exe="PresentMon.exe")
+        p.proc = proc
+        p._read(proc, p.stats)
+        self.assertIn("permissão", p.error)
+
     def test_missing_presentmon_is_reported(self):
         p = PresentMonProvider(exe="")
         self.assertFalse(p.start("game.exe"))
@@ -212,9 +245,12 @@ class GameRoutesTest(LinkTestBase):
     def test_routes(self):
         self.svc.game.detect = False
         c = self.paired()
-        st, t = c.request("GET", "/api/v1/telemetry/game")
+        sysd = {"cpu": {"temperature_c": 51.0}, "ram": {}, "disks": [], "disk_io": {}}
+        with mock.patch("link.sysmon.SystemSampler.sample", return_value=sysd):
+            st, t = c.request("GET", "/api/v1/telemetry/game")
         self.assertEqual(st, 200)
         self.assertIsNone(t["fps_current"])
+        self.assertEqual(t["cpu_temperature_c"], 51.0)
         st, s = c.request("GET", "/api/v1/game/status")
         self.assertTrue(any(g["exe"] == "cs2.exe" for g in s["library"]))
         st, s = c.request("POST", "/api/v1/game/control", {"op": "add", "exe": "novo.exe", "name": "Novo"})

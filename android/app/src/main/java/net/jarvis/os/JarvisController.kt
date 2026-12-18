@@ -79,7 +79,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         events?.stop()
         speaker.stop()
         clock.shutdown()
-        telemetryOn = false
+        watching = emptySet()
         io.shutdownNow()
     }
 
@@ -157,6 +157,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             }
             "assistant.cancelled", "assistant.error" -> activeRequest = null
             "dev.attention" -> if (voiceEnabled) speaker.speak(VoiceLibrary.DEV_ATTENTION)
+            "layout.changed" -> io.execute { syncLayout() }
             "mode.changed" -> emit("mode", JSONObject().put("mode", payload.optString("mode"))
                 .put("state", payload.optJSONObject("state") ?: JSONObject()))
         }
@@ -257,39 +258,76 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     // -- telemetria do PC (só enquanto o painel está aberto)
 
-    @Volatile private var telemetryOn = false
-    /** Página que assina telemetria: "monitor" (2 s) ou "game" (1 s). Invisível = nada. */
-    @Volatile private var telemetryKind = "monitor"
+    /** Tipos assinados agora (páginas visíveis). Vazio = nada é consultado. */
+    @Volatile private var watching: Set<String> = emptySet()
     private var telemetryThread: Thread? = null
 
     fun watchTelemetry(on: Boolean) = watch(if (on) "monitor" else "")
 
-    fun watch(kind: String) {
-        telemetryOn = kind in WATCH
-        if (telemetryOn) telemetryKind = kind
-        if (!telemetryOn || telemetryThread?.isAlive == true) return
+    /** "monitor", "game,dev" etc.: cada tipo é consultado no seu intervalo enquanto estiver na lista. */
+    fun watch(kinds: String) {
+        watching = kinds.split(',').map { it.trim() }.filter { it in WATCH }.toSet()
+        if (watching.isEmpty() || telemetryThread?.isAlive == true) return
         telemetryThread = Thread({
-            while (telemetryOn) {
-                val c = client
-                val w = WATCH[telemetryKind] ?: break
-                if (c != null) {
-                    try {
-                        val t0 = System.nanoTime()
-                        val r = c.request("GET", w.path, timeoutMs = 3000, readTimeoutMs = 8000)
-                        val ms = (System.nanoTime() - t0) / 1_000_000
-                        val ev = w.event
-                        if (r.status == 200) r.json?.let {
-                            // latência medida de verdade: ida e volta da requisição pelo transporte ativo
-                            emit(ev, it.put("link", JSONObject().put("rtt_ms", ms).put("transport", c.transport ?: JSONObject.NULL)))
-                        }
-                        else emit(ev, JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
-                    } catch (_: Exception) {
-                        emit(w.event, JSONObject().put("ok", false).put("message", "PC fora do ar"))
-                    }
+            val next = HashMap<String, Long>()
+            while (watching.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                for (kind in watching) {
+                    val w = WATCH[kind] ?: continue
+                    if ((next[kind] ?: 0L) > now) continue
+                    next[kind] = now + w.intervalMs
+                    poll(w)
                 }
-                try { Thread.sleep(w.intervalMs) } catch (_: InterruptedException) { break }
+                next.keys.retainAll(watching)
+                try { Thread.sleep(250) } catch (_: InterruptedException) { break }
             }
         }, "jarvis-telemetry").apply { isDaemon = true; start() }
+    }
+
+    private fun poll(w: Watch) {
+        val c = client ?: return
+        try {
+            val t0 = System.nanoTime()
+            val r = c.request("GET", w.path, timeoutMs = 3000, readTimeoutMs = 8000)
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            if (r.status == 200) r.json?.let {
+                // latência medida de verdade: ida e volta da requisição pelo transporte ativo
+                emit(w.event, it.put("link", JSONObject().put("rtt_ms", ms).put("transport", c.transport ?: JSONObject.NULL)))
+            }
+            else emit(w.event, JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
+        } catch (_: Exception) {
+            emit(w.event, JSONObject().put("ok", false).put("message", "PC fora do ar"))
+        }
+    }
+
+    // -- layout das páginas personalizadas (feito no editor do PC; cópia local para uso offline)
+
+    private val uiPrefs = context.getSharedPreferences("jarvis_ui", Context.MODE_PRIVATE)
+
+    fun layoutJson(): String = localPrefs.getString("layout", "") ?: ""
+
+    private fun syncLayout() {
+        val c = client ?: return
+        val lay = runCatching { c.getJson("/api/v1/layout") }.getOrNull() ?: return
+        if (lay.optJSONArray("pages") == null) return
+        val old = runCatching { JSONObject(layoutJson()).optInt("revision", -1) }.getOrDefault(-1)
+        if (old == lay.optInt("revision") && layoutJson().isNotEmpty()) return
+        localPrefs.edit().putString("layout", lay.toString()).apply()
+        // preferências de Night Mode e Game Mode vêm junto com o layout
+        val ed = uiPrefs.edit()
+        lay.optJSONObject("night")?.let {
+            ed.putString("night_auto", if (it.optBoolean("auto", true)) "1" else "0")
+                .putString("night_start", it.optString("start", "22:00"))
+                .putString("night_end", it.optString("end", "07:00"))
+                .putString("night_off_min", it.optInt("off_min", 10).toString())
+        }
+        lay.optJSONObject("game")?.let { g ->
+            val hidden = g.optJSONArray("hidden")
+            ed.putString("game_hidden", (0 until (hidden?.length() ?: 0)).joinToString(",") { hidden!!.optString(it) })
+                .putString("game_auto_open", if (g.optBoolean("auto_open", true)) "1" else "0")
+        }
+        ed.apply()
+        emit("layout", lay)
     }
 
     // -- player local (Media Center)
@@ -363,6 +401,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         runCatching { c.getJson("/api/v1/modes") }.getOrNull()?.let { out.put("modes", it) }
         runCatching { c.getJson("/api/v1/weather", timeoutMs = 9000) }.getOrNull()?.let { out.put("weather", it) }
         runCatching { c.getJson("/api/v1/agenda") }.getOrNull()?.let { out.put("agenda", it) }
+        syncLayout()
         // dados do Wake-on-LAN e último clima ficam no aparelho para quando o PC estiver desligado
         runCatching { c.getJson("/api/v1/power/info", timeoutMs = 15000) }.getOrNull()?.let {
             localPrefs.edit().putString("power", it.toString()).apply()

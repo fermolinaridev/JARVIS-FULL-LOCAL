@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>J.A.R.V.I.S. · Editor de painéis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #05080c; --panel: #0b1218; --bd: #173039; --cy: #29e0e0; --dim: #5f8a93; --txt: #cfeff2; --red: #ff4d5e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(circle at 50% 0, #0b1a22, var(--bg) 60%); color: var(--txt);
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--bd); }
+  header h1 { font-size: 15px; letter-spacing: 6px; color: var(--cy); margin: 0; font-weight: 500; }
+  header .sp { flex: 1; }
+  button, select, input { font: inherit; color: var(--txt); background: var(--panel); border: 1px solid var(--bd);
+    border-radius: 8px; padding: 7px 12px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--cy); }
+  button.pri { border-color: var(--cy); color: var(--cy); }
+  button.danger:hover { border-color: var(--red); color: var(--red); }
+  main { display: grid; grid-template-columns: 260px 400px 1fr; gap: 20px; padding: 20px 22px; align-items: start; }
+  .box { background: rgba(11, 18, 24, .85); border: 1px solid var(--bd); border-radius: 12px; padding: 14px; }
+  .box h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: 3px; color: var(--dim); font-weight: 600; }
+  .pages button { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+  .pages button.on { border-color: var(--cy); color: var(--cy); }
+  .pal { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pal button { font-size: 12px; padding: 6px 8px; text-align: left; }
+  .cat { font-size: 10px; letter-spacing: 2px; color: var(--dim); margin: 12px 0 6px; text-transform: uppercase; }
+  /* prévia no tamanho proporcional do A20 (720×1560 → 360×780) */
+  .phone { width: 360px; height: 780px; border-radius: 28px; border: 2px solid #22353c; background: #04070a;
+    padding: 46px 10px 10px; position: relative; overflow: hidden; }
+  .phone .title { position: absolute; top: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between;
+    font-size: 12px; letter-spacing: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 74px; gap: 6px; grid-auto-flow: row dense; }
+  .w { border: 1px solid; border-radius: 10px; padding: 8px; font-size: 11px; position: relative; cursor: grab;
+    background: rgba(255, 255, 255, .02); user-select: none; overflow: hidden; }
+  .w.sel { box-shadow: 0 0 0 2px var(--acc) inset; }
+  .w.drag { opacity: .35; }
+  .w.over { outline: 2px dashed var(--acc); }
+  .w b { display: block; letter-spacing: 2px; font-size: 10px; opacity: .75; }
+  .w .v { font-size: 20px; margin-top: 4px; }
+  .w .pc { position: absolute; right: 6px; top: 6px; font-size: 9px; opacity: .6; }
+  label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 4px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chk { display: inline-flex; gap: 4px; align-items: center; margin: 2px 10px 2px 0; font-size: 12px; color: var(--txt); }
+  #msg { font-size: 13px; }
+  #msg.err { color: var(--red); } #msg.ok { color: var(--cy); }
+  .hint { color: var(--dim); font-size: 12px; }
+  textarea { width: 100%; height: 120px; background: var(--panel); color: var(--txt); border: 1px solid var(--bd);
+    border-radius: 8px; font: 12px monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>J.A.R.V.I.S. · EDITOR DE PAINÉIS</h1>
+  <span id="msg" class="hint">carregando…</span>
+  <span class="sp"></span>
+  <button id="b-export">Exportar</button>
+  <button id="b-import">Importar</button>
+  <button id="b-reset" class="danger">Restaurar padrão</button>
+  <button id="b-save" class="pri">Salvar e enviar ao celular</button>
+  <input id="f-import" type="file" accept="application/json" hidden>
+</header>
+<main>
+  <section>
+    <div class="box pages">
+      <h2>PÁGINAS</h2>
+      <div id="pages"></div>
+      <div class="row" style="margin-top:8px">
+        <select id="tpl"></select><button id="b-add">+ página</button>
+      </div>
+    </div>
+    <div class="box" style="margin-top:14px">
+      <h2>WIDGETS</h2>
+      <div class="hint">Clique para adicionar à página. Arraste na prévia para mudar a posição.</div>
+      <div id="palette"></div>
+    </div>
+  </section>
+  <section>
+    <div class="phone" id="phone"><div class="title"><span id="pv-name"></span><span>⌂</span></div><div class="grid" id="grid"></div></div>
+  </section>
+  <section>
+    <div class="box">
+      <h2>PÁGINA</h2>
+      <label>Nome</label><input id="p-name" maxlength="18">
+      <label>Cor</label><div class="row"><input id="p-accent" type="color"> <span class="hint" id="p-accent-t"></span></div>
+      <div class="row" style="margin-top:12px">
+        <button id="p-up">↑ mover</button><button id="p-down">↓ mover</button><button id="p-del" class="danger">Excluir página</button>
+      </div>
+    </div>
+    <div class="box" style="margin-top:14px" id="w-box">
+      <h2>WIDGET SELECIONADO</h2>
+      <div id="w-info" class="hint">Selecione um widget na prévia.</div>
+      <div id="w-edit" hidden>
+        <label>Tamanho (colunas × linhas)</label><select id="w-size"></select>
+        <div id="w-clock" hidden><label class="chk"><input type="checkbox" id="w-seconds"> mostrar segundos</label></div>
+        <div id="w-action" hidden>
+          <label>Ação autorizada</label><select id="w-act"></select>
+          <label>Texto do botão</label><input id="w-label" maxlength="14">
+          <label>Parâmetros (JSON)</label><input id="w-params" value="{}">
+          <div class="hint" id="w-act-h"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="w-left">← antes</button><button id="w-right">depois →</button><button id="w-del" class="danger">Remover</button>
+        </div>
+      </div>
+    </div>
+    <div class="box" style="margin-top:14px">
+      <h2>NIGHT MODE</h2>
+      <label class="chk"><input type="checkbox" id="n-auto"> ativar sozinho no horário</label>
+      <div class="row"><input id="n-start" type="time"> até <input id="n-end" type="time"></div>
+      <label>Apagar a tela após (min, 0 = nunca)</label><input id="n-off" type="number" min="0" max="240">
+    </div>
+    <div class="box" style="margin-top:14px">
+      <h2>GAME MODE</h2>
+      <label class="chk"><input type="checkbox" id="g-auto"> abrir sozinho quando um jogo começar</label>
+      <label>Métricas visíveis</label><div id="g-metrics"></div>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var REG = null, ACTIONS = [], L = null, cur = 0, sel = -1, dirty = false;
+  var SAMPLE = { clock: '07:58', weather: '27° nublado', battery: '86%', timers: '⏱ 09:41', cpu: '23%', gpu: '41%',
+    vram: '3,1/8 GB', ram: '61%', temps: '58° · 49°', fps: '144', frametime: '∿∿∿∿', claude: 'trabalhando',
+    codex: 'aguardando', media: '♪ faixa · artista', wol: 'LIGAR PC', mode: 'NORMAL', action: '▶' };
+  var MNAME = { fps_average: 'FPS médio', fps_1_percent_low: '1% low', fps_0_1_percent_low: '0,1% low', frame_time_ms: 'frametime',
+    gpu_usage_percent: 'uso GPU', gpu_temperature_c: 'temp GPU', gpu_clock_mhz: 'clock GPU', gpu_power_w: 'potência GPU',
+    vram_used_mb: 'VRAM', cpu_usage_percent: 'uso CPU', cpu_temperature_c: 'temp CPU', ram_used_mb: 'RAM',
+    latency_ms: 'latência', displayed_fps: 'FPS exibidos', link_ms: 'link' };
+
+  function msg(t, cls) { $('msg').textContent = t; $('msg').className = cls || 'hint'; }
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function page() { return L.pages[cur]; }
+  function touch() { dirty = true; msg('alterações não salvas'); }
+  function api(method, path, body) {
+    return fetch(path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined }).then(function (r) { return r.json(); });
+  }
+
+  function drawPages() {
+    var box = $('pages'); box.innerHTML = '';
+    L.pages.forEach(function (p, i) {
+      var b = el('button', i === cur ? 'on' : '', p.name + '  ·  ' + p.widgets.length);
+      b.style.borderLeft = '4px solid ' + p.accent;
+      b.onclick = function () { cur = i; sel = -1; drawAll(); };
+      box.appendChild(b);
+    });
+  }
+  function drawPalette() {
+    var box = $('palette'); box.innerHTML = ''; var cats = {};
+    Object.keys(REG.widgets).forEach(function (k) { var c = REG.widgets[k].category; (cats[c] = cats[c] || []).push(k); });
+    Object.keys(cats).forEach(function (c) {
+      box.appendChild(el('div', 'cat', c));
+      var g = el('div', 'pal');
+      cats[c].forEach(function (k) {
+        var w = REG.widgets[k], b = el('button', '', w.name + (w.needs_pc ? ' ·PC' : ''));
+        b.title = 'fonte: ' + w.source + ' · atualização: ' + (w.refresh_ms ? w.refresh_ms / 1000 + ' s' : 'por evento') +
+          ' · cache: ' + w.cache;
+        b.onclick = function () {
+          if (page().widgets.length >= REG.max_widgets) return msg('limite de ' + REG.max_widgets + ' widgets por página', 'err');
+          var cfg = k === 'action' ? { action: 'media.play_pause', label: 'Tocar', params: {} } : {};
+          page().widgets.push({ type: k, w: w.sizes[0][0], h: w.sizes[0][1], config: cfg });
+          sel = page().widgets.length - 1; touch(); drawAll();
+        };
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+    });
+  }
+  var dragFrom = -1;
+  function drawGrid() {
+    var p = page(), grid = $('grid'); grid.innerHTML = '';
+    $('pv-name').textContent = p.name.toUpperCase(); $('pv-name').style.color = p.accent;
+    $('phone').style.setProperty('--acc', p.accent);
+    p.widgets.forEach(function (w, i) {
+      var spec = REG.widgets[w.type], d = el('div', 'w' + (i === sel ? ' sel' : ''));
+      d.style.gridColumn = 'span ' + w.w; d.style.gridRow = 'span ' + w.h;
+      d.style.borderColor = p.accent + '55'; d.style.color = p.accent;
+      d.appendChild(el('b', null, (w.type === 'action' ? (w.config.label || 'atalho') : spec.name).toUpperCase()));
+      d.appendChild(el('div', 'v', SAMPLE[w.type] || ''));
+      if (spec.needs_pc) d.appendChild(el('span', 'pc', 'PC'));
+      d.draggable = true;
+      d.onclick = function () { sel = i; drawAll(); };
+      d.ondragstart = function () { dragFrom = i; d.classList.add('drag'); };
+      d.ondragend = function () { d.classList.remove('drag'); };
+      d.ondragover = function (e) { e.preventDefault(); d.classList.add('over'); };
+      d.ondragleave = function () { d.classList.remove('over'); };
+      d.ondrop = function (e) {
+        e.preventDefault(); if (dragFrom < 0 || dragFrom === i) return;
+        var it = p.widgets.splice(dragFrom, 1)[0]; p.widgets.splice(i, 0, it); sel = i; dragFrom = -1; touch(); drawAll();
+      };
+      grid.appendChild(d);
+    });
+  }
+  function drawPageForm() {
+    var p = page(); $('p-name').value = p.name; $('p-accent').value = p.accent; $('p-accent-t').textContent = p.accent;
+  }
+  function drawWidgetForm() {
+    var p = page(), w = p.widgets[sel];
+    $('w-edit').hidden = !w; $('w-info').textContent = w ? REG.widgets[w.type].name + ' — fonte ' + REG.widgets[w.type].source +
+      (REG.widgets[w.type].needs_pc ? ' (precisa do PC; mostra "PC fora do ar" sem ele)' : ' (funciona sem o PC)') : 'Selecione um widget na prévia.';
+    if (!w) return;
+    var sz = $('w-size'); sz.innerHTML = '';
+    REG.widgets[w.type].sizes.forEach(function (s) {
+      var o = el('option', null, s[0] + ' × ' + s[1]); o.value = s.join('x'); if (s[0] === w.w && s[1] === w.h) o.selected = true; sz.appendChild(o);
+    });
+    $('w-clock').hidden = w.type !== 'clock'; $('w-seconds').checked = !!w.config.seconds;
+    $('w-action').hidden = w.type !== 'action';
+    if (w.type === 'action') {
+      var s = $('w-act'); s.innerHTML = '';
+      ACTIONS.forEach(function (a) { var o = el('option', null, a.id + ' — ' + a.description); o.value = a.id; if (a.id === w.config.action) o.selected = true; s.appendChild(o); });
+      $('w-label').value = w.config.label || ''; $('w-params').value = JSON.stringify(w.config.params || {});
+      var a = ACTIONS.filter(function (x) { return x.id === w.config.action; })[0];
+      $('w-act-h').textContent = a && Object.keys(a.params).length ? 'parâmetros: ' + JSON.stringify(a.params) : 'sem parâmetros';
+    }
+  }
+  function drawModes() {
+    $('n-auto').checked = L.night.auto; $('n-start').value = L.night.start.padStart(5, '0'); $('n-end').value = L.night.end.padStart(5, '0');
+    $('n-off').value = L.night.off_min; $('g-auto').checked = L.game.auto_open;
+    var box = $('g-metrics'); box.innerHTML = '';
+    REG.game_metrics.forEach(function (m) {
+      var lab = el('label', 'chk'), c = el('input'); c.type = 'checkbox'; c.checked = L.game.hidden.indexOf(m) < 0;
+      c.onchange = function () {
+        L.game.hidden = L.game.hidden.filter(function (x) { return x !== m; }); if (!c.checked) L.game.hidden.push(m); touch();
+      };
+      lab.appendChild(c); lab.appendChild(document.createTextNode(MNAME[m] || m)); box.appendChild(lab);
+    });
+  }
+  function drawAll() { drawPages(); drawGrid(); drawPageForm(); drawWidgetForm(); }
+
+  $('p-name').oninput = function () { page().name = this.value; touch(); drawPages(); drawGrid(); };
+  $('p-accent').oninput = function () { page().accent = this.value; touch(); drawAll(); };
+  function movePage(d) { var j = cur + d; if (j < 0 || j >= L.pages.length) return; var p = L.pages.splice(cur, 1)[0]; L.pages.splice(j, 0, p); cur = j; touch(); drawAll(); }
+  $('p-up').onclick = function () { movePage(-1); };
+  $('p-down').onclick = function () { movePage(1); };
+  $('p-del').onclick = function () {
+    if (L.pages.length <= 1) return msg('precisa ficar ao menos uma página', 'err');
+    if (!confirm('Excluir a página "' + page().name + '"?')) return;
+    L.pages.splice(cur, 1); cur = 0; sel = -1; touch(); drawAll();
+  };
+  $('b-add').onclick = function () {
+    if (L.pages.length >= REG.max_pages) return msg('limite de ' + REG.max_pages + ' páginas', 'err');
+    var key = $('tpl').value, t = REG.templates[key] || { name: 'Nova', accent: '#29e0e0', widgets: [] }, id = key || 'pagina', n = 2;
+    while (L.pages.some(function (p) { return p.id === id; })) id = (key || 'pagina') + '-' + n++;
+    L.pages.push({ id: id, name: t.name, accent: t.accent, widgets: JSON.parse(JSON.stringify(t.widgets)).map(function (w) { w.config = w.config || {}; return w; }) });
+    cur = L.pages.length - 1; sel = -1; touch(); drawAll();
+  };
+  function w() { return page().widgets[sel]; }
+  $('w-size').onchange = function () { var s = this.value.split('x'); w().w = +s[0]; w().h = +s[1]; touch(); drawGrid(); };
+  $('w-seconds').onchange = function () { w().config.seconds = this.checked; touch(); };
+  $('w-act').onchange = function () { w().config.action = this.value; w().config.params = {}; touch(); drawWidgetForm(); };
+  $('w-label').oninput = function () { w().config.label = this.value; touch(); drawGrid(); };
+  $('w-params').onchange = function () {
+    try { w().config.params = JSON.parse(this.value || '{}'); touch(); } catch (e) { msg('parâmetros: JSON inválido', 'err'); }
+  };
+  function moveW(d) { var p = page(), j = sel + d; if (j < 0 || j >= p.widgets.length) return; var it = p.widgets.splice(sel, 1)[0]; p.widgets.splice(j, 0, it); sel = j; touch(); drawAll(); }
+  $('w-left').onclick = function () { moveW(-1); };
+  $('w-right').onclick = function () { moveW(1); };
+  $('w-del').onclick = function () { page().widgets.splice(sel, 1); sel = -1; touch(); drawAll(); };
+  $('n-auto').onchange = function () { L.night.auto = this.checked; touch(); };
+  $('n-start').onchange = function () { L.night.start = this.value; touch(); };
+  $('n-end').onchange = function () { L.night.end = this.value; touch(); };
+  $('n-off').onchange = function () { L.night.off_min = parseInt(this.value, 10) || 0; touch(); };
+  $('g-auto').onchange = function () { L.game.auto_open = this.checked; touch(); };
+
+  function load(data) { L = data.layout; cur = Math.min(cur, L.pages.length - 1); sel = -1; drawAll(); drawModes(); }
+  $('b-save').onclick = function () {
+    api('POST', '/api/layout', { layout: L }).then(function (r) {
+      if (!r.ok) return msg('não salvo: ' + r.error, 'err');
+      load(r); dirty = false; msg('salvo · revisão ' + r.layout.revision + ' · enviado aos aparelhos pareados', 'ok');
+    }).catch(function () { msg('JARVIS não respondeu', 'err'); });
+  };
+  $('b-reset').onclick = function () {
+    if (!confirm('Restaurar o layout padrão? As páginas atuais serão substituídas.')) return;
+    api('POST', '/api/layout/reset', {}).then(function (r) { if (r.ok) { load(r); dirty = false; msg('padrão restaurado', 'ok'); } });
+  };
+  $('b-export').onclick = function () {
+    var a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(L, null, 1)], { type: 'application/json' }));
+    a.download = 'jarvis-layout.json'; a.click();
+  };
+  $('b-import').onclick = function () { $('f-import').click(); };
+  $('f-import').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    f.text().then(function (t) {
+      var d; try { d = JSON.parse(t); } catch (e) { return msg('arquivo não é JSON', 'err'); }
+      if (!d || !Array.isArray(d.pages)) return msg('arquivo sem páginas', 'err');
+      L = d; L.night = L.night || { auto: true, start: '22:00', end: '07:00', off_min: 10 }; L.game = L.game || { hidden: [], auto_open: true };
+      cur = 0; sel = -1; touch(); drawAll(); drawModes(); msg('importado: confira e salve (o JARVIS valida ao salvar)');
+    });
+    this.value = '';
+  };
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  api('GET', '/api/layout').then(function (r) {
+    REG = r.registry; ACTIONS = r.actions;
+    var t = $('tpl'); t.appendChild(el('option', null, 'página vazia')).value = '';
+    Object.keys(REG.templates).forEach(function (k) { var o = el('option', null, 'modelo: ' + REG.templates[k].name); o.value = k; t.appendChild(o); });
+    drawPalette(); load(r); msg('revisão ' + L.revision);
+  }).catch(function () { msg('JARVIS não respondeu', 'err'); });
+})();
+</script>
+</body>
+</html>

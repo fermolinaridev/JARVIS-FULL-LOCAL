@@ -36,6 +36,7 @@ from .gpu import GpuSampler
 from .devcenter import DevCenter
 from .game import GameManager
 from .media import MediaSessions
+from .layouts import LayoutStore
 from .modes import ModeManager
 from .sysmon import SystemSampler
 from .weather import WeatherService
@@ -635,6 +636,14 @@ def r_action_status(h: LinkHandler, svc: "LinkService", dev: Device, body: Any, 
 
 
 Route = tuple[Callable[..., None], str | None, bool]
+def _action_check(action_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Atalhos do layout: só ações do catálogo autorizado, com parâmetros válidos."""
+    if action_id not in actions.ACTIONS:
+        raise KeyError(action_id)
+    actions.ACTIONS[action_id].params(params)   # valida; levanta InvalidParams
+    return params
+
+
 ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/api/v1/health"): (r_health, None, False),
     ("POST", "/api/v1/devices/pair"): (r_pair, None, False),
@@ -692,6 +701,8 @@ class LinkService:
         self.game = GameManager(self.modes, publish=self.publish_all, data_dir=self.data_dir, log=self.log)
         self.dev = DevCenter(self.data_dir, publish=self.publish_all, log=self.log)
         self.media = MediaSessions()  # ponte GSMTC: só sobe quando alguém pede
+        self.layouts = LayoutStore(self.data_dir, action_check=_action_check,
+                                   on_change=lambda l: self.publish_all("layout.changed", {"revision": l["revision"]}))
 
     def publish_all(self, type_: str, payload: dict[str, Any]) -> None:
         """Evento para todos os aparelhos pareados (ex.: game.started)."""
@@ -829,7 +840,7 @@ class LinkService:
                 "speech": bool(tts) and not tts.get("error"),
                 "telemetry_system": True, "telemetry_gpu": True,
                 "modes": True, "weather": WeatherService.config() is not None,
-                "agenda": True, "notes_sync": True, "telemetry_game": True, "development": True, "media_sessions": self.media.available, "dashboard_sync": False, "sync": False,
+                "agenda": True, "notes_sync": True, "telemetry_game": True, "development": True, "media_sessions": self.media.available, "layouts": True, "dashboard_sync": False, "sync": False,
             },
             "actions": actions.catalog() if "actions" in dev.scopes else [],
             "limits": {"message_chars": MAX_MESSAGE_CHARS, "speech_chars": MAX_SPEECH_CHARS, "body_bytes": MAX_BODY},

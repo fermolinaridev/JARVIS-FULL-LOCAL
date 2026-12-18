@@ -469,6 +469,16 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/link/status":
             self._send_json(200, LINK.status())
             return
+        if url.path == "/api/layout":
+            # editor visual (frontend/editor.html): layout atual, registro de widgets e ações liberadas
+            from link import actions as link_actions
+            from link.layouts import registry
+            self._send_json(200, {"ok": True, "layout": LINK.layouts.get(), "registry": registry(),
+                                  "actions": link_actions.catalog()})
+            return
+        if url.path == "/editor":
+            self._serve_static("/editor.html")
+            return
         if url.path == "/api/tts/status":
             self._send_json(
                 200,
@@ -489,6 +499,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not all(isinstance(payload.get(k, ""), str) for k in ("text", "language", "id", "command")):
             self._send_json(400, {"ok": False, "error": "campo com tipo inválido"})
+            return
+
+        if url.path in ("/api/layout", "/api/layout/reset"):
+            from link.layouts import LayoutError
+            try:
+                saved = LINK.layouts.reset() if url.path.endswith("reset") else LINK.layouts.save(payload.get("layout"))
+            except LayoutError as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+                return
+            self._send_json(200, {"ok": True, "layout": saved})
             return
 
         if url.path == "/api/link/pair":

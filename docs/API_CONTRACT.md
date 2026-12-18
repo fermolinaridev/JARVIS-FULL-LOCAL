@@ -114,6 +114,16 @@ Ação `screen.capture` (catálogo): captura a tela do PC em `Imagens/JARVIS`; o
 Eventos `game.started` `{game_name, executable_name, process_id, fps_provider, fps_error}` e
 `game.ended` `{game_name, executable_name, duration_s, reason}`. Detalhes: `GAME_MODE.md`.
 
+### Layout e widgets (fase 10)
+
+| Rota | Escopo | Resposta |
+|---|---|---|
+| `GET /api/v1/layout` | `assistant` | `{version, revision, updated_at, pages:[{id, name, accent, widgets:[{type, w, h, config}]}], night, game}` |
+| `GET /api/v1/widgets` | `assistant` | registro: `{grid_cols, widgets, templates, game_metrics}` |
+
+Evento `layout.changed` `{revision}`. Edição só pelo editor local do PC (`/api/layout` no servidor desktop).
+Detalhes: `WIDGETS.md`.
+
 ### Energia (fase 9)
 
 | Rota | Escopo | Corpo / resposta |

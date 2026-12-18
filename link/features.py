@@ -213,3 +213,21 @@ def r_power_info(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any,
 ROUTES.update({
     ("GET", "/api/v1/power/info"): (r_power_info, "telemetry", True),
 })
+
+
+# --- Widgets e layout (fase 10) --------------------------------------------------------------
+
+def r_layout(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    h._json(200, svc.layouts.get())
+
+
+def r_widgets(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    from .layouts import registry
+    h._json(200, registry())
+
+
+ROUTES.update({
+    # o aparelho só lê; quem edita é o editor local do PC (main.py, /api/layout)
+    ("GET", "/api/v1/layout"): (r_layout, "assistant", True),
+    ("GET", "/api/v1/widgets"): (r_widgets, "assistant", True),
+})

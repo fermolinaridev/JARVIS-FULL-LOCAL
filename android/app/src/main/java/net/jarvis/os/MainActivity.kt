@@ -276,6 +276,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun refreshHome() = controller.refreshHome()
         @JavascriptInterface fun wakePc() = controller.wakePc()
         @JavascriptInterface fun offlineCache(): String = controller.offlineCache().toString()
+        @JavascriptInterface fun layoutGet(): String = controller.layoutJson()
         @JavascriptInterface fun watch(kind: String) = controller.watch(kind)
         @JavascriptInterface fun music(op: String) {
             if (op in setOf("play", "pause", "resume", "toggle", "next", "prev", "stop")) controller.music(op)

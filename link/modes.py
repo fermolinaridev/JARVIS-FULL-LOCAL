@@ -117,6 +117,11 @@ class ModeManager:
         self.on_change({"mode": mode, "previous": prev, "by": by, "effects": effects, "state": state})
         return {"ok": True, "mode": mode, "previous": prev, "effects": effects, "state": state}
 
+    def resume(self) -> None:
+        """Na inicialização: reaplica o efeito do modo salvo (o estado precisa ser real)."""
+        if self.mode == "developer":
+            self._apply("developer")
+
     def restore(self, by: str = "auto") -> dict[str, Any] | None:
         """Volta ao modo anterior (fim de jogo). Sem anterior, normal."""
         if self.mode != "gaming":

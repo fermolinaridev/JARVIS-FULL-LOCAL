@@ -78,5 +78,27 @@ class DeviceSelection(unittest.TestCase):
             quantize.assert_called_once()
 
 
+class Unload(unittest.TestCase):
+    def test_unload_frees_and_reports(self):
+        engine, _, _ = _load(cuda=False, JARVIS_TTS_DEVICE="cpu")
+        self.assertTrue(engine.loaded)
+        self.assertIs(engine.unload(), True)
+        self.assertFalse(engine.loaded)
+        self.assertIsNone(engine._tts)
+        self.assertIs(engine.unload(), False)
+
+    def test_unload_during_speech_is_deferred_not_blocking(self):
+        engine, _, _ = _load(cuda=False, JARVIS_TTS_DEVICE="cpu")
+        engine._lock.acquire()          # simula uma fala em andamento
+        try:
+            self.assertEqual(engine.unload(), "pending")
+            self.assertTrue(engine.loaded)
+        finally:
+            engine._lock.release()
+        with mock.patch.object(engine, "_synthesize", return_value=b"wav"):
+            engine.synthesize("oi")      # ao terminar a fala, descarrega
+        self.assertFalse(engine.loaded)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -34,6 +34,7 @@ from . import API_VERSION, actions
 from .events import DeltaCoalescer, EventHub, Gap
 from .gpu import GpuSampler
 from .modes import ModeManager
+from .sysmon import SystemSampler
 from .weather import WeatherService
 from .store import AuditLog, Device, DeviceStore, Pairing, TokenBucket, ensure_certificate, restrict_dir
 
@@ -586,7 +587,7 @@ def r_speech(h: LinkHandler, svc: "LinkService", dev: Device, body: dict[str, An
 
 
 def r_telemetry(h: LinkHandler, svc: "LinkService", dev: Device, body: Any, q: dict[str, str]) -> None:
-    h._json(200, svc.telemetry(processes=q.get("processes") == "1"))
+    h._json(200, svc.telemetry(processes=q.get("processes") == "1", detail=q.get("detail") == "1"))
 
 
 def r_action_execute(h: LinkHandler, svc: "LinkService", dev: Device, body: dict[str, Any], q: Any) -> None:
@@ -679,6 +680,7 @@ class LinkService:
         self._tele: dict[str, Any] = {"t": 0.0, "data": None}
         self._tele_lock = threading.Lock()
         self._gpu = GpuSampler()  # nvidia-smi sob demanda; None sem NVIDIA
+        self._sys = SystemSampler()  # detalhes do System Monitor (fase 5)
         self.hub = EventHub(self.epoch)
         self.registry = RequestRegistry()
         self.assistant = AssistantManager(self)
@@ -734,6 +736,7 @@ class LinkService:
                                           serial=os.environ.get("JARVIS_LINK_SERIAL") or None, log=self.log)
             self.adb_watcher.start()
         self.audit.write("core_started", epoch=self.epoch, mode=self.mode)
+        self.modes.resume()
 
     def stop(self) -> None:
         self.stopping.set()
@@ -829,7 +832,7 @@ class LinkService:
             "mode": self.modes.mode,
         }
 
-    def telemetry(self, processes: bool = False) -> dict[str, Any]:
+    def telemetry(self, processes: bool = False, detail: bool = False) -> dict[str, Any]:
         with self._tele_lock:  # um coletor para todos os consumidores, no máximo 1x/s
             if self._tele["data"] is None or time.monotonic() - self._tele["t"] >= 1.0:
                 self._tele.update(t=time.monotonic(), data=self.core.stats())
@@ -859,9 +862,52 @@ class LinkService:
             out["unavailable"] += [f"gpu.{k}" for k, v in gpus[0].items() if v is None]
         else:
             out["unavailable"].append("gpu")
-        if processes:
+        if processes and not detail:
             out["processes"] = raw.get("processes")
+        if detail:
+            self._detail(out, processes)
         return out
+
+    def _detail(self, out: dict[str, Any], processes: bool) -> None:
+        """System Monitor: acrescenta ao resumo os campos detalhados (mesmo cache central)."""
+        try:
+            d = self._sys.sample(processes=processes)
+        except Exception as e:  # noqa: BLE001
+            out["detail_error"] = f"{type(e).__name__}"
+            return
+        out["cpu"].update(d["cpu"])
+        if d["cpu"].get("temperature_c") is not None and "cpu.temperature_c" in out["unavailable"]:
+            out["unavailable"].remove("cpu.temperature_c")
+        out["ram"].update(d["ram"])
+        out["disks"] = d["disks"]
+        out["disk_io"] = d["disk_io"]
+        if processes:
+            out["processes"] = d.get("processes")
+        for k in ("clock_mhz", "power_w"):
+            if d["cpu"].get(k) is None:
+                out["unavailable"].append("cpu." + k)
+        if d.get("sensors_provider"):
+            out["provider"] += "+" + d["sensors_provider"]
+        ok, detail = self.core.llm_health()
+        models = None
+        getter = getattr(self.core, "llm_models", None)
+        if getter:
+            try:
+                models = getter()
+            except Exception:  # noqa: BLE001
+                models = None
+        own = next((m for m in models or [] if m.get("name") == self.core.model), None)
+        tts = self.core.tts_status() or {}
+        out["ai"] = {
+            "mode": self.modes.mode,
+            "ollama_ok": ok, "ollama_detail": detail,
+            "model": self.core.model,
+            "model_loaded": (own is not None) if models is not None else None,
+            "model_vram_mb": own.get("size_vram_mb") if own else None,
+            "other_models_loaded": [m.get("name") for m in models or [] if m.get("name") != self.core.model] if models is not None else None,
+            "tts": {k: tts.get(k) for k in ("loaded", "device", "device_requested", "error", "model") if k in tts},
+            "stt": {"core": None, "note": "o Core não tem STT; o celular usa o reconhecedor do Android"},
+        }
 
 
 from .features import ROUTES as _FEATURE_ROUTES  # noqa: E402

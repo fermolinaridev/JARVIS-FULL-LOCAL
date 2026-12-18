@@ -253,8 +253,13 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 val c = client
                 if (c != null) {
                     try {
-                        val r = c.request("GET", "/api/v1/telemetry/system", timeoutMs = 3000)
-                        if (r.status == 200) r.json?.let { emit("telemetry", it) }
+                        val t0 = System.nanoTime()
+                        val r = c.request("GET", "/api/v1/telemetry/system?detail=1&processes=1", timeoutMs = 3000)
+                        val ms = (System.nanoTime() - t0) / 1_000_000
+                        if (r.status == 200) r.json?.let {
+                            // latência medida de verdade: ida e volta da requisição pelo transporte ativo
+                            emit("telemetry", it.put("link", JSONObject().put("rtt_ms", ms).put("transport", c.transport ?: JSONObject.NULL)))
+                        }
                         else emit("telemetry", JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
                     } catch (_: Exception) {
                         emit("telemetry", JSONObject().put("ok", false).put("message", "PC fora do ar"))

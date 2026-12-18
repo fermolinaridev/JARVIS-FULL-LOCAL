@@ -34,6 +34,7 @@ from config import (
     CLAP_ENABLED,
     FRONTEND_DIR,
     MODEL_NAME,
+    NUM_CTX,
     OLLAMA_HOST,
     SYSTEM_PROMPT,
     USER_TITLE,
@@ -268,12 +269,14 @@ class _CoreAdapter:
     def llm_preload(self, keep_alive: str) -> str:
         import brain as brain_mod
         brain_mod.KEEP_ALIVE_OVERRIDE = keep_alive
-        r = requests.post(f"{OLLAMA_HOST}/api/generate", json={"model": MODEL_NAME, "keep_alive": keep_alive}, timeout=120)
+        r = requests.post(f"{OLLAMA_HOST}/api/generate", json={"model": MODEL_NAME, "keep_alive": keep_alive,
+                                 # mesmo contexto do chat: senão o Ollama recarrega o modelo na 1ª pergunta
+                                 "options": {"num_ctx": NUM_CTX}}, timeout=120)
         r.raise_for_status()
         return "carregado"
 
     def tts_unload(self) -> bool:
-        return bool(tts_engine and tts_engine.ENGINE.unload())
+        return tts_engine.ENGINE.unload() if tts_engine else False
 
     def notes_store(self) -> Any:
         return NOTES

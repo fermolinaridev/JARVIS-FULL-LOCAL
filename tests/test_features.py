@@ -116,6 +116,17 @@ class ModeManagerTest(unittest.TestCase):
             ModeManager(ModeCore(), data_dir=Path(d), log=lambda m: None).set("gaming")
             self.assertEqual(ModeManager(ModeCore(), data_dir=Path(d), log=lambda m: None).mode, "research")
 
+    def test_resume_reapplies_developer(self):
+        with tempfile.TemporaryDirectory() as d:
+            ModeManager(ModeCore(), data_dir=Path(d), log=lambda m: None).set("developer")
+            core = ModeCore()
+            mm = ModeManager(core, data_dir=Path(d), log=lambda m: None)
+            mm.resume()
+            deadline = time.time() + 3
+            while not any(e.startswith("preload") for e in core.effects) and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(any(e.startswith("preload") for e in core.effects))
+
     def test_unknown_mode(self):
         with self.assertRaises(ValueError):
             ModeManager(ModeCore(), log=lambda m: None).set("turbo")

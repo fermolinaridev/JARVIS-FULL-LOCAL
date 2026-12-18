@@ -96,8 +96,26 @@ atual do Core (XTTS-v2, a mesma do HUD). O app pede frase a frase e toca em orde
 
 ### Telemetria (escopo `telemetry`)
 
-`GET /api/v1/telemetry/system[?processes=1]` — coleta compartilhada, no máximo 1 vez por segundo para todos os clientes.
-Métrica indisponível é `null` e aparece em `unavailable`; nunca 0. GPU e FPS: fases 5 e 6.
+`GET /api/v1/telemetry/system[?processes=1][&detail=1]` — coleta compartilhada, no máximo 1 vez por segundo para todos os clientes.
+Métrica indisponível é `null` e aparece em `unavailable`; nunca 0. Com `detail=1` (System Monitor) vêm também uso por
+núcleo, clock/temperatura/potência da CPU (só com LibreHardwareMonitor), RAM disponível, discos, leitura/escrita,
+processos por CPU e por RAM (`processes=1`) e o bloco `ai` (modo, Ollama, modelo carregado e VRAM, voz, STT).
+Ver `TELEMETRY.md`.
+
+### Command Center (fase 4)
+
+| Rota | Escopo | Corpo / resposta |
+|---|---|---|
+| `GET /api/v1/modes` | qualquer | `{mode, label, previous, available, llm_allowed, speech_allowed, real:{llm_loaded, ollama_models, tts_loaded}}` |
+| `POST /api/v1/modes/set` | `actions` | `{"request_id", "mode"}` → idem + `effects`; repetir o `request_id` não reaplica |
+| `GET /api/v1/weather` | qualquer | Open-Meteo; `{configured:false}` sem `JARVIS_WEATHER_LAT/LON` |
+| `GET /api/v1/agenda` | `assistant` | próximos compromissos e últimas notas do Core |
+| `POST /api/v1/notes/sync` | `assistant` | `{"notes":[{id, text, ts}]}` (até 50) → `{accepted, created}`; deduplica pelo `id` |
+
+Modos: `normal`, `standby` (descarrega LLM e voz agora), `developer` (LLM residente por `JARVIS_DEV_KEEP_ALIVE`,
+padrão 2h, carregado em segundo plano), `gaming` (descarrega LLM e voz; `assistant/message` e `assistant/speech`
+respondem `409 mode_blocks_llm` / `mode_blocks_speech`), `research` (sem efeito automático). Só o modelo do JARVIS
+é descarregado: outros modelos do Ollama ficam. O modo é salvo (o `gaming` não sobrevive a um reinício).
 
 ### Ações (escopo `actions`)
 
@@ -117,7 +135,7 @@ vão exigir confirmação explícita vinculada ao `request_id`.
 
 ### Previstas, não implementadas
 
-`/modes`, `/modes/set`, `/dashboard/config`, `/telemetry/gpu|game|processes|subscriptions`, `/development/*`, `/sync*`.
+`/dashboard/config`, `/telemetry/game|subscriptions`, `/development/*`, `/sync` geral (só notas existem).
 Aparecem em `capabilities.features` como `false` até existirem.
 
 ## Eventos (SSE)
@@ -144,6 +162,7 @@ Cada mensagem SSE tem `id:`, `event:` (o tipo) e `data:` com o envelope:
 | `assistant.cancelled` | `{}` |
 | `assistant.error` | `{message}` |
 | `action.completed` / `action.failed` | `{action, ok}` |
+| `mode.changed` | `{mode, previous, by, effects, state}` (de novo quando a pré-carga do modo dev termina) |
 | `sync.required` | `{reason, core_epoch}` (sem id) |
 
 Previstos para fases seguintes: `core.ready`, `core.unavailable`, `telemetry.*`, `game.*`, `mode.changed`,

@@ -181,6 +181,7 @@ class TTSEngine:
         # Cache do timbre clonado: (caminho, mtime) -> latentes do XTTS.
         self._latents_key: Optional[tuple] = None
         self._latents: Optional[tuple] = None
+        self._unload_pending = False
 
     @property
     def available(self) -> bool:
@@ -287,10 +288,17 @@ class TTSEngine:
             self._speaker,
         )
 
-    def unload(self) -> bool:
+    def unload(self) -> bool | str:
         """Solta os pesos do XTTS (CPU ou GPU). Volta a carregar na próxima fala.
-        Devolve True se havia modelo carregado."""
-        with self._lock:
+        Devolve True se descarregou, False se não havia modelo, ou "pending" se
+        uma fala está em andamento: aí descarrega assim que ela terminar (nunca
+        prende quem pediu, por exemplo a troca para o modo jogo)."""
+        if not self._lock.acquire(blocking=False):
+            self._unload_pending = True
+            log.info("TTS: descarregar depois da fala em andamento")
+            return "pending"
+        try:
+            self._unload_pending = False
             if not self._loaded:
                 return False
             device = self._device
@@ -299,6 +307,8 @@ class TTSEngine:
             self._latents_key = None
             self._loaded = False
             self._int8 = False
+        finally:
+            self._lock.release()
         import gc
         gc.collect()
         if device == "cuda":
@@ -373,6 +383,13 @@ class TTSEngine:
                     log.exception("TTS: warmup falhou (segue sem)")
 
     def synthesize(self, text: str, language: str = "pt") -> bytes:
+        try:
+            return self._synthesize(text, language)
+        finally:
+            if self._unload_pending:
+                self.unload()
+
+    def _synthesize(self, text: str, language: str = "pt") -> bytes:
         """
         Sintetiza `text` em `language` (default pt) e devolve WAV bytes.
         Preferência:

@@ -67,6 +67,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         events?.stop()
         speaker.stop()
         clock.shutdown()
+        telemetryOn = false
         io.shutdownNow()
     }
 
@@ -222,6 +223,31 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     private fun countReply(n: Int, one: String, many: String) =
         if (n == 0) "Não havia $many ativos, senhor." else "${if (n == 1) "1 $one cancelado" else "$n $many cancelados"}, senhor."
+
+    // -- telemetria do PC (só enquanto o painel está aberto)
+
+    @Volatile private var telemetryOn = false
+    private var telemetryThread: Thread? = null
+
+    fun watchTelemetry(on: Boolean) {
+        telemetryOn = on
+        if (!on || telemetryThread?.isAlive == true) return
+        telemetryThread = Thread({
+            while (telemetryOn) {
+                val c = client
+                if (c != null) {
+                    try {
+                        val r = c.request("GET", "/api/v1/telemetry/system", timeoutMs = 3000)
+                        if (r.status == 200) r.json?.let { emit("telemetry", it) }
+                        else emit("telemetry", JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
+                    } catch (_: Exception) {
+                        emit("telemetry", JSONObject().put("ok", false).put("message", "PC fora do ar"))
+                    }
+                }
+                try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
+            }
+        }, "jarvis-telemetry").apply { isDaemon = true; start() }
+    }
 
     fun stopRinging() {
         clock.stopRinging()

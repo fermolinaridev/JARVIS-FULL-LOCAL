@@ -164,6 +164,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun unpair() = controller.unpair()
         @JavascriptInterface fun retry() = controller.nudge()
         @JavascriptInterface fun stopRinging() = controller.stopRinging()
+        @JavascriptInterface fun watchTelemetry(on: Boolean) = controller.watchTelemetry(on)
         @JavascriptInterface fun cancelClock(id: String) = controller.cancelClock(id)
         @JavascriptInterface fun localNotes(): String = controller.localNotes().toString()
         @JavascriptInterface fun deleteNote(index: Int) = controller.deleteNote(index)

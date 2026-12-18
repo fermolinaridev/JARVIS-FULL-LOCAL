@@ -32,6 +32,7 @@ import tools
 
 from . import API_VERSION, actions
 from .events import DeltaCoalescer, EventHub, Gap
+from .gpu import GpuSampler
 from .store import AuditLog, Device, DeviceStore, Pairing, TokenBucket, ensure_certificate, restrict_dir
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -654,6 +655,7 @@ class LinkService:
         self._buckets_lock = threading.Lock()
         self._tele: dict[str, Any] = {"t": 0.0, "data": None}
         self._tele_lock = threading.Lock()
+        self._gpu = GpuSampler()  # nvidia-smi sob demanda; None sem NVIDIA
         self.hub = EventHub(self.epoch)
         self.registry = RequestRegistry()
         self.assistant = AssistantManager(self)
@@ -810,10 +812,19 @@ class LinkService:
                      "percent": sysinfo.get("disk_percent")},
             "net": {"rx_kbps": raw.get("net", {}).get("rx_kbps"), "tx_kbps": raw.get("net", {}).get("tx_kbps")},
             "temperatures": temps or None,
-            "gpu": None,  # NVML: fase 5
+            "gpu": None,
             "uptime": sysinfo.get("uptime"),
-            "unavailable": ["gpu", "cpu.temperature_c"] + ([] if temps else ["temperatures"]),
+            "unavailable": ["cpu.temperature_c"] + ([] if temps else ["temperatures"]),
         }
+        gpus = self._gpu.sample()
+        if gpus:
+            out["gpu"] = gpus[0]
+            if len(gpus) > 1:
+                out["gpus"] = gpus
+            out["provider"] = "psutil+nvidia-smi"
+            out["unavailable"] += [f"gpu.{k}" for k, v in gpus[0].items() if v is None]
+        else:
+            out["unavailable"].append("gpu")
         if processes:
             out["processes"] = raw.get("processes")
         return out

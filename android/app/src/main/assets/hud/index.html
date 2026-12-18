@@ -103,6 +103,19 @@
   .note-row small { display: block; }
   #notes-list { max-height: 60vh; overflow-y: auto; }
 
+  /* Painel do PC */
+  #pc { justify-content: flex-start; padding-top: 40px; gap: 12px; overflow-y: auto; }
+  .card { border: 1px solid var(--panel-bd); background: var(--panel-bg); border-radius: 12px; padding: 12px 14px; }
+  .card .hd { display: flex; justify-content: space-between; color: var(--text-dim); font-size: 12px; letter-spacing: 2px; }
+  .card .big { font-size: 30px; color: var(--text-bright); margin: 4px 0 6px; }
+  .card .sub { font-size: 13px; color: var(--text); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .bar { height: 6px; background: rgba(255,180,50,0.10); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .6s ease; }
+  .bar i.hot { background: var(--danger); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #pc-err { color: var(--danger); font-size: 13px; min-height: 16px; }
+  #reactor { cursor: pointer; }
+
   /* Modo ambiente: anti burn-in do AMOLED (preto puro = pixel apagado) */
   #ambient { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
     align-items: center; justify-content: center; z-index: 20; }
@@ -178,10 +191,36 @@
     <h2>JARVIS OS</h2>
     <small id="menu-info"></small>
     <button id="voice-btn" class="btn menu-item">VOZ: LIGADA</button>
+    <button id="pc-btn" class="btn menu-item">PAINEL DO PC</button>
     <button id="notes-btn" class="btn menu-item">NOTAS DO APARELHO</button>
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
     <button id="unpair-btn" class="btn danger menu-item">DESPAREAR ESTE APARELHO</button>
     <button id="menu-close" class="btn menu-item">FECHAR</button>
+  </div>
+
+  <!-- Painel do PC -->
+  <div id="pc" class="overlay">
+    <h2>PAINEL DO PC</h2>
+    <div id="pc-err"></div>
+    <div class="card" id="c-gpu">
+      <div class="hd"><span>GPU</span><span id="gpu-name">—</span></div>
+      <div class="big" id="gpu-use">—</div>
+      <div class="bar"><i id="gpu-bar"></i></div>
+      <div class="sub" style="margin-top:8px"><span id="gpu-vram">VRAM —</span><span id="gpu-temp">—</span><span id="gpu-pow">—</span><span id="gpu-fan">—</span></div>
+      <div class="bar"><i id="vram-bar"></i></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><div class="hd"><span>CPU</span><span id="cpu-cores"></span></div>
+        <div class="big" id="cpu-use">—</div><div class="bar"><i id="cpu-bar"></i></div></div>
+      <div class="card"><div class="hd"><span>RAM</span><span id="ram-total"></span></div>
+        <div class="big" id="ram-use">—</div><div class="bar"><i id="ram-bar"></i></div></div>
+      <div class="card"><div class="hd"><span>DISCO</span><span id="disk-total"></span></div>
+        <div class="big" id="disk-use">—</div><div class="bar"><i id="disk-bar"></i></div></div>
+      <div class="card"><div class="hd"><span>REDE</span></div>
+        <div class="sub" style="font-size:16px;margin-top:8px"><span id="net-rx">↓ —</span><span id="net-tx">↑ —</span></div></div>
+    </div>
+    <small id="pc-uptime"></small>
+    <button id="pc-close" class="btn menu-item">FECHAR</button>
   </div>
 
   <!-- Notas locais -->
@@ -319,8 +358,51 @@
       $('ring-label').textContent = d.label || (d.kind === 'alarm' ? '' : 'tempo esgotado');
       show('ring', true);
     },
-    ring_stop: function () { show('ring', false); }
+    ring_stop: function () { show('ring', false); },
+    telemetry: function (t) { drawPc(t); }
   };
+
+  // -- painel do PC
+  function bar(id, pct, hot) {
+    var el = $(id); if (!el) return;
+    el.style.width = (pct == null ? 0 : Math.max(0, Math.min(100, pct))) + '%';
+    el.className = hot ? 'hot' : '';
+  }
+  function n(v, suf, dec) { return v == null ? '—' : (dec != null ? Number(v).toFixed(dec) : v) + (suf || ''); }
+  function drawPc(t) {
+    if (!t || t.ok === false) { $('pc-err').textContent = (t && t.message) || 'sem dados'; return; }
+    $('pc-err').textContent = '';
+    var g = t.gpu;
+    if (g) {
+      $('gpu-name').textContent = (g.name || '').replace(/^NVIDIA (GeForce )?/, '');
+      $('gpu-use').textContent = n(g.usage_percent, '%');
+      bar('gpu-bar', g.usage_percent, g.usage_percent >= 95);
+      var vp = g.vram_total_mb ? 100 * g.vram_used_mb / g.vram_total_mb : null;
+      $('gpu-vram').textContent = 'VRAM ' + n(g.vram_used_mb != null ? g.vram_used_mb / 1024 : null, '', 1) + '/' + n(g.vram_total_mb != null ? g.vram_total_mb / 1024 : null, ' GB', 1);
+      bar('vram-bar', vp, vp >= 90);
+      $('gpu-temp').textContent = n(g.temperature_c, '°C', 0);
+      $('gpu-temp').style.color = g.temperature_c >= 80 ? 'var(--danger)' : '';
+      $('gpu-pow').textContent = n(g.power_w, ' W', 0);
+      $('gpu-fan').textContent = 'fan ' + n(g.fan_percent, '%');
+    } else {
+      $('gpu-name').textContent = 'indisponível'; $('gpu-use').textContent = '—'; bar('gpu-bar', 0); bar('vram-bar', 0);
+    }
+    $('cpu-use').textContent = n(t.cpu && t.cpu.usage_percent, '%', 0);
+    $('cpu-cores').textContent = t.cpu && t.cpu.cores ? t.cpu.cores + ' threads' : '';
+    bar('cpu-bar', t.cpu && t.cpu.usage_percent, t.cpu && t.cpu.usage_percent >= 90);
+    $('ram-use').textContent = n(t.ram && t.ram.percent, '%', 0);
+    $('ram-total').textContent = t.ram && t.ram.total_gb ? n(t.ram.used_gb, '', 1) + '/' + n(t.ram.total_gb, ' GB', 0) : '';
+    bar('ram-bar', t.ram && t.ram.percent, t.ram && t.ram.percent >= 90);
+    $('disk-use').textContent = n(t.disk && t.disk.percent, '%', 0);
+    $('disk-total').textContent = t.disk && t.disk.total_gb ? n(t.disk.total_gb, ' GB', 0) : '';
+    bar('disk-bar', t.disk && t.disk.percent, t.disk && t.disk.percent >= 95);
+    $('net-rx').textContent = '↓ ' + kb(t.net && t.net.rx_kbps);
+    $('net-tx').textContent = '↑ ' + kb(t.net && t.net.tx_kbps);
+    $('pc-uptime').textContent = t.uptime ? 'Ligado há ' + t.uptime : '';
+  }
+  function kb(v) { return v == null ? '—' : v >= 1024 ? (v / 1024).toFixed(1) + ' MB/s' : Math.round(v) + ' KB/s'; }
+  function openPc() { show('menu', false); $('pc-err').textContent = online() ? 'carregando…' : 'PC fora do ar'; show('pc', true); B.watchTelemetry(true); }
+  function closePc() { show('pc', false); B.watchTelemetry(false); }
 
   // -- timers e alarmes ativos (a contagem é local: o relógio é do próprio aparelho)
   S.clock = [];
@@ -366,6 +448,7 @@
     on: function (type, data) { var h = handlers[type]; if (h) h(data || {}); },
     back: function () {
       if ($('ring').className.indexOf('show') >= 0) { B.stopRinging(); show('ring', false); }
+      else if ($('pc').className.indexOf('show') >= 0) closePc();
       else if ($('notes').className.indexOf('show') >= 0) show('notes', false);
       else if ($('menu').className.indexOf('show') >= 0) show('menu', false);
       else if ($('confirm').className.indexOf('show') >= 0) B.confirmPairing(false);
@@ -392,6 +475,9 @@
   $('menu-btn').onclick = function () { render(); show('menu', true); };
   $('menu-close').onclick = function () { show('menu', false); };
   $('voice-btn').onclick = function () { S.voice = !S.voice; B.setVoice(S.voice); render(); };
+  $('pc-btn').onclick = openPc;
+  $('reactor').onclick = openPc;
+  $('pc-close').onclick = closePc;
   $('notes-btn').onclick = function () { show('menu', false); drawNotes(); show('notes', true); };
   $('notes-close').onclick = function () { show('notes', false); };
   $('ring-stop').onclick = function () { B.stopRinging(); show('ring', false); };
@@ -402,13 +488,18 @@
   // -- modo ambiente (anti burn-in) e modo noturno
   var IDLE_MS = 120000, lastTouch = Date.now(), ambient = false;
   function isNight() { var h = new Date().getHours(); return h >= 22 || h < 7; }
-  function overlayOpen() { return document.querySelector('.overlay.show') !== null; }
+  function overlayOpen() {   // o painel do PC não impede o modo ambiente (é fechado ao entrar nele)
+    var open = document.querySelectorAll('.overlay.show');
+    for (var i = 0; i < open.length; i++) if (open[i].id !== 'pc') return true;
+    return false;
+  }
   function setAmbient(on) {
     if (on === ambient) return;
     ambient = on;
     document.body.classList.toggle('ambient', on);
     document.body.classList.toggle('night', on && isNight());
     if (on && document.activeElement) document.activeElement.blur();
+    if (on && $('pc').className.indexOf('show') >= 0) closePc();
     if (B.setAmbient) B.setAmbient(on, isNight());
     shift();
   }

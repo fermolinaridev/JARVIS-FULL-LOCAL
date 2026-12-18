@@ -9,7 +9,7 @@ Estado em 2026-12-17. O que está marcado como *previsto* ainda não existe no c
 | **JARVIS Core** | Python, este repositório (`main.py`, `brain.py`, `tools.py`, `tts_engine.py`…) | Existe: HUD desktop, LLM (Ollama), ferramentas, memória, voz XTTS-v2 |
 | **JARVIS Link** (lado PC) | `link/` | **Implementado**: API v1 autenticada, USB e Wi-Fi, eventos por dispositivo, adb |
 | **JARVIS Link** (lado Android) | `android/` (*previsto*, fase 3) | Especificado pelo cliente de referência `tests/link_client.py` |
-| **JARVIS OS** | App Kotlin no Galaxy A20 (`android/`) | MVP: pareamento, conversa, voz e ações pelo USB |
+| **JARVIS OS** | App Kotlin no Galaxy A20 (`android/`) | MVP: pareamento, conversa, voz, ações, funções offline e painel do PC |
 | **JARVIS Telemetry** | `telemetry/` (*previsto*, fases 5–6) | Hoje só psutil (`/api/v1/telemetry/system`) |
 | **JARVIS AI Lab** | Kaggle/notebooks (*previsto*, fase 12) | Não iniciado |
 

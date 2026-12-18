@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tools  # noqa: E402
 from link import actions, usb  # noqa: E402
 from link.events import EventHub, Gap  # noqa: E402
+from link.gpu import GpuSampler  # noqa: E402
 from link.server import LinkService, _lan_client_allowed  # noqa: E402
 from link.store import DeviceStore, Pairing  # noqa: E402
 from link_client import (  # noqa: E402
@@ -357,11 +358,23 @@ class AssistantTest(LinkTestBase):
         c = self.paired()
         status, wav = c.request("POST", "/api/v1/assistant/speech", {"text": "Às suas ordens"})
         self.assertEqual((status, wav[:4]), (200, b"RIFF"))
+        self.svc._gpu = GpuSampler(exe="")  # sem NVIDIA
         status, t = c.request("GET", "/api/v1/telemetry/system")
         self.assertEqual(t["cpu"]["usage_percent"], 12.5)
         self.assertIsNone(t["gpu"])  # indisponível = null, nunca 0
+        self.assertIn("gpu", t["unavailable"])
         self.assertNotIn("processes", t)
         self.assertIn("processes", c.request("GET", "/api/v1/telemetry/system?processes=1")[1])
+
+    def test_telemetry_with_gpu(self):
+        c = self.paired()
+        self.svc._gpu = GpuSampler(exe="nvidia-smi", runner=lambda cmd: "RTX, 37, 4722, 8151, 47, [N/A], 30, 2565")
+        self.svc._tele["data"] = None
+        t = c.request("GET", "/api/v1/telemetry/system")[1]
+        self.assertEqual(t["gpu"]["usage_percent"], 37)
+        self.assertEqual(t["provider"], "psutil+nvidia-smi")
+        self.assertIn("gpu.power_w", t["unavailable"])
+        self.assertNotIn("gpu", t["unavailable"])
 
 
 class ActionsTest(LinkTestBase):

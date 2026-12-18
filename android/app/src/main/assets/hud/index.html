@@ -156,11 +156,38 @@
   .dock .btn { flex: 1; height: 50px; }
   .dock .btn.icon { flex: 0 0 50px; }
   body.p-home .dock .btn { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-bg); }
-  .shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .g-ctl .q { width: auto; }
   .sc { height: 58px; border-radius: 12px; border: 1px solid var(--accent-bd); background: var(--accent-bg); color: var(--accent);
     font-family: inherit; font-size: 10px; letter-spacing: 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
   .sc:disabled { opacity: .3; }
   #hquick .q { color: var(--accent); border-color: var(--accent-bd); background: var(--accent-bg); }
+
+  /* Game Mode: telemetria de competição (preto, vermelho neon, acentos brancos) */
+  body.p-game { background: #000; --gold: #ff2a3d; --gold-dim: #7a0d16; --text-bright: #fff; --text-dim: #8a3a42;
+    --panel-bd: rgba(255,42,61,0.25); --panel-bg: rgba(255,42,61,0.04); }
+  #page-game { padding: 0 12px; gap: 8px; }
+  .g-top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #3a0a10; padding-bottom: 6px; }
+  #g-name { color: #fff; font-size: 17px; letter-spacing: 2px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70%; }
+  #g-time { color: #ff2a3d; font-size: 14px; letter-spacing: 2px; }
+  .g-fps { position: relative; text-align: center; padding: 6px 0 0; }
+  #g-fps { font-size: 128px; line-height: 1; color: #fff; text-shadow: 0 0 24px rgba(255,42,61,0.55); font-weight: bold; letter-spacing: -4px; }
+  #g-fps.na { font-size: 40px; color: #5a1a22; text-shadow: none; letter-spacing: 2px; }
+  .g-fps small { display: block; color: #ff2a3d; letter-spacing: 6px; font-size: 12px; }
+  .g-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .g-k { border-left: 2px solid #ff2a3d; background: linear-gradient(90deg, rgba(255,42,61,0.10), rgba(0,0,0,0)); padding: 6px 8px; }
+  .g-k b { display: block; color: #fff; font-size: 22px; font-weight: normal; }
+  .g-k span { color: #a8404c; font-size: 10px; letter-spacing: 2px; }
+  .g-k.na b { color: #4a1a20; }
+  .g-k.hot b { color: #ff2a3d; }
+  #g-graph { width: 100%; height: 70px; border: 1px solid #2a0a0e; background: repeating-linear-gradient(0deg, #000 0 13px, #120306 13px 14px); }
+  #g-graph polyline { fill: none; stroke: #ff2a3d; stroke-width: 1.5; }
+  .g-ctl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding-bottom: 12px; }
+  .g-ctl button { height: 46px; border-radius: 6px; border: 1px solid #5a0d16; background: #0a0204; color: #ff2a3d; font-family: inherit;
+    font-size: 10px; letter-spacing: 1px; display: flex; align-items: center; justify-content: center; }
+  .g-ctl button.wide { grid-column: span 3; font-size: 12px; }
+  #g-empty { text-align: center; color: #8a3a42; font-size: 13px; line-height: 1.6; padding: 6px 0; }
+  .g-note { color: #6a2a32; font-size: 11px; text-align: center; min-height: 14px; }
 
   /* Modo ambiente: anti burn-in do AMOLED (preto puro = pixel apagado) */
   #ambient { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
@@ -213,6 +240,7 @@
       <div class="shortcuts" id="shortcuts">
         <button class="sc" data-go="assistant"><span data-icon="mic"></span>ASSISTENTE</button>
         <button class="sc" data-go="monitor"><span data-icon="chart"></span>MONITOR</button>
+        <button class="sc" data-go="game"><span data-icon="game"></span>JOGO</button>
         <button class="sc" data-go="notes"><span data-icon="note"></span>NOTAS</button>
         <button class="sc" data-go="menu"><span data-icon="menu"></span>MENU</button>
       </div>
@@ -259,6 +287,45 @@
     <input id="input" type="text" maxlength="2000" placeholder="Fale com o JARVIS…" autocomplete="off" enterkeyhint="send">
     <button id="send" class="btn">ENVIAR</button>
   </div>
+  </section>
+
+  <!-- Game Mode -->
+  <section id="page-game" class="page">
+    <div class="g-top"><span id="g-name">GAME MODE</span><span id="g-time"></span></div>
+    <div class="g-fps"><div id="g-fps" class="na">—</div><small id="g-fps-label">FPS</small></div>
+    <div class="g-row" id="g-lows">
+      <div class="g-k" data-m="fps_average"><b>—</b><span>MÉDIA</span></div>
+      <div class="g-k" data-m="fps_1_percent_low"><b>—</b><span>1% LOW</span></div>
+      <div class="g-k" data-m="fps_0_1_percent_low"><b>—</b><span>0,1% LOW</span></div>
+    </div>
+    <svg id="g-graph" viewBox="0 0 120 50" preserveAspectRatio="none"><polyline id="g-line" points=""></polyline></svg>
+    <div class="g-row" id="g-metrics">
+      <div class="g-k" data-m="frame_time_ms"><b>—</b><span>FRAMETIME</span></div>
+      <div class="g-k" data-m="gpu_usage_percent"><b>—</b><span>GPU</span></div>
+      <div class="g-k" data-m="gpu_temperature_c"><b>—</b><span>GPU TEMP</span></div>
+      <div class="g-k" data-m="gpu_clock_mhz"><b>—</b><span>GPU CLOCK</span></div>
+      <div class="g-k" data-m="gpu_power_w"><b>—</b><span>GPU W</span></div>
+      <div class="g-k" data-m="vram_used_mb"><b>—</b><span>VRAM</span></div>
+      <div class="g-k" data-m="cpu_usage_percent"><b>—</b><span>CPU</span></div>
+      <div class="g-k" data-m="cpu_temperature_c"><b>—</b><span>CPU TEMP</span></div>
+      <div class="g-k" data-m="ram_used_mb"><b>—</b><span>RAM</span></div>
+      <div class="g-k" data-m="latency_ms"><b>—</b><span>LATÊNCIA</span></div>
+      <div class="g-k" data-m="displayed_fps"><b>—</b><span>EXIBIDOS</span></div>
+      <div class="g-k" data-m="link_ms"><b>—</b><span>LINK</span></div>
+    </div>
+    <div id="g-empty"></div>
+    <div class="g-note" id="g-note"></div>
+    <div style="flex:1"></div>
+    <div class="g-ctl">
+      <button data-a="volume.down" data-p='{"steps":4}' data-icon="voldown" class="q" aria-label="Baixar volume"></button>
+      <button data-a="volume.up" data-p='{"steps":4}' data-icon="volup" class="q" aria-label="Aumentar volume"></button>
+      <button data-a="volume.mute" data-icon="mute" class="q" aria-label="Mudo"></button>
+      <button data-a="media.play_pause" data-icon="playpause" class="q" aria-label="Tocar ou pausar"></button>
+      <button id="g-shot" aria-label="Capturar a tela do PC">CAPTURA</button>
+      <button id="g-cfg" aria-label="Escolher métricas">MÉTRICAS</button>
+      <button id="g-start" class="wide">INICIAR NO JOGO ABERTO</button>
+      <button id="g-assist" class="wide">ASSISTENTE</button>
+    </div>
   </section>
 
   <!-- System Monitor -->
@@ -492,7 +559,7 @@
 
   // -- navegação: páginas visuais separadas do modo operacional
   var NAV = { page: null, stack: [], autoOpened: false, lastManual: 0, lastAuto: 0 };
-  var PAGES = ['home', 'assistant', 'monitor'];
+  var PAGES = ['home', 'assistant', 'monitor', 'game'];
   function go(page, opts) {
     opts = opts || {};
     if (PAGES.indexOf(page) < 0 || page === NAV.page) return;
@@ -636,6 +703,67 @@
   setInterval(function () { if (NAV.page === 'home' && online()) B.refreshHome(); }, 10 * 60000);
   setInterval(function () { if (NAV.page === 'home' && S.clock && S.clock.length) drawHome(); }, 1000);
 
+  // -- Game Mode
+  S.game = null;
+  var HIDDEN = {};
+  try { (B.prefGet('game_hidden') || '').split(',').forEach(function (k) { if (k) HIDDEN[k] = 1; }); } catch (e) {}
+  function fmtDur(sec) { var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return (h ? h + 'h ' : '') + pad(m) + 'min'; }
+  var GFMT = {
+    fps_average: function (v) { return Math.round(v); }, fps_1_percent_low: function (v) { return Math.round(v); },
+    fps_0_1_percent_low: function (v) { return Math.round(v); }, frame_time_ms: function (v) { return v.toFixed(1) + 'ms'; },
+    gpu_usage_percent: function (v) { return v + '%'; }, gpu_temperature_c: function (v) { return Math.round(v) + '°'; },
+    gpu_clock_mhz: function (v) { return v; }, gpu_power_w: function (v) { return Math.round(v); },
+    vram_used_mb: function (v) { return (v / 1024).toFixed(1) + 'G'; }, cpu_usage_percent: function (v) { return Math.round(v) + '%'; },
+    cpu_temperature_c: function (v) { return Math.round(v) + '°'; }, ram_used_mb: function (v) { return (v / 1000).toFixed(1) + 'G'; },
+    latency_ms: function (v) { return Math.round(v) + 'ms'; }, displayed_fps: function (v) { return v; },
+    link_ms: function (v) { return v + 'ms'; }
+  };
+  var GHOT = { gpu_temperature_c: 83, cpu_temperature_c: 85, gpu_usage_percent: 99, cpu_usage_percent: 95 };
+  function drawGame(t) {
+    if (!t || t.ok === false) { $('g-note').textContent = (t && t.message) || 'sem dados'; return; }
+    S.game = t;
+    if (t.link) t.link_ms = t.link.rtt_ms;
+    var playing = !!t.game_name;
+    $('g-name').textContent = playing ? t.game_name : 'GAME MODE';
+    $('g-time').textContent = playing && t.session_s != null ? fmtDur(t.session_s) : '';
+    var fps = t.fps_current;
+    $('g-fps').textContent = fps != null ? fps : playing ? 'SEM FPS' : '—';
+    $('g-fps').className = fps != null ? '' : 'na';
+    $('g-fps-label').textContent = fps != null && t.generated_frames_present ? 'FPS RENDERIZADOS' : 'FPS';
+    var ks = document.querySelectorAll('#page-game .g-k');
+    for (var i = 0; i < ks.length; i++) {
+      var m = ks[i].getAttribute('data-m'), v = t[m];
+      ks[i].style.display = HIDDEN[m] ? 'none' : '';
+      ks[i].querySelector('b').textContent = v == null ? '—' : (GFMT[m] ? GFMT[m](v) : v);
+      ks[i].className = 'g-k' + (v == null ? ' na' : GHOT[m] && v >= GHOT[m] ? ' hot' : '');
+    }
+    var g = t.frame_time_graph_ms || [];
+    if (g.length > 1) {
+      var mx = Math.max(33.4, Math.max.apply(null, g) * 1.1);
+      $('g-line').setAttribute('points', g.map(function (v, i) { return (i * 120 / (g.length - 1)).toFixed(1) + ',' + (50 - v / mx * 50).toFixed(1); }).join(' '));
+    } else $('g-line').setAttribute('points', '');
+    $('g-empty').textContent = playing ? '' : 'Nenhum jogo detectado. Abra um jogo no PC ou toque em "iniciar no jogo aberto".';
+    $('g-start').textContent = playing ? 'ENCERRAR SESSÃO' : 'INICIAR NO JOGO ABERTO';
+    $('g-note').textContent = t.fps_error ? 'FPS: ' + t.fps_error : playing && !t.provider.fps ? 'FPS indisponível (veja docs/GAME_MODE.md)' :
+      playing ? 'FPS via PresentMon · janela de ' + t.window_s + ' s' : '';
+  }
+  handlers.game_telemetry = drawGame;
+  handlers.game_status = function (d) { if (d.current === null && S.game) S.game.game_name = null; };
+  $('g-start').onclick = function () { B.gameControl(S.game && S.game.game_name ? 'stop' : 'start', ''); };
+  $('g-assist').onclick = function () { go('assistant'); };
+  $('g-shot').onclick = function () { if (confirm('Capturar a tela do PC agora? (salva em Imagens/JARVIS)')) B.action('screen.capture', '{}'); };
+  $('g-cfg').onclick = function () {
+    var names = [], ks = document.querySelectorAll('#page-game .g-k');
+    for (var i = 0; i < ks.length; i++) names.push(ks[i].getAttribute('data-m'));
+    var shown = names.filter(function (m) { return !HIDDEN[m]; });
+    var r = prompt('Métricas visíveis (separe por vírgula):\n' + names.join(', '), shown.join(', '));
+    if (r == null) return;
+    var want = {}; r.split(',').forEach(function (x) { want[x.trim()] = 1; });
+    HIDDEN = {}; names.forEach(function (m) { if (!want[m]) HIDDEN[m] = 1; });
+    B.prefSet('game_hidden', Object.keys(HIDDEN).join(','));
+    if (S.game) drawGame(S.game);
+  };
+
   // -- painel do PC
   function bar(id, pct, hot) {
     var el = $(id); if (!el) return;
@@ -734,7 +862,7 @@
   function openPc() { show('menu', false); $('pc-err').textContent = online() ? 'carregando…' : 'PC fora do ar'; go('monitor'); }
   function closePc() { goBack(); }
   // assinatura de telemetria só enquanto a página que usa estiver visível
-  window.onPage = function (page) { B.watchTelemetry(page === 'monitor' && !ambient); };
+  window.onPage = function (page) { B.watch(ambient ? '' : page === 'monitor' || page === 'game' ? page : ''); };
 
   // -- timers e alarmes ativos (a contagem é local: o relógio é do próprio aparelho)
   S.clock = [];
@@ -831,7 +959,8 @@
     mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />',
     home: '<path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" />',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />',
-    note: '<path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h4" />'
+    note: '<path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h4" />',
+    game: '<rect x="2" y="7" width="20" height="11" rx="5" /><path d="M7 10v5M4.5 12.5h5" /><circle cx="16" cy="11.5" r="1" fill="currentColor" /><circle cx="18.5" cy="14" r="1" fill="currentColor" />'
   };
   var ic = document.querySelectorAll('[data-icon]');
   for (var k = 0; k < ic.length; k++) {
@@ -881,7 +1010,7 @@
     document.body.classList.toggle('ambient', on);
     document.body.classList.toggle('night', on && isNight());
     if (on && document.activeElement) document.activeElement.blur();
-    B.watchTelemetry(!on && NAV.page === 'monitor');
+    B.watch(!on && (NAV.page === 'monitor' || NAV.page === 'game') ? NAV.page : '');
     if (B.setAmbient) B.setAmbient(on, isNight());
     shift();
   }
@@ -913,6 +1042,11 @@
     if (type === 'event' && data && /^assistant\./.test(data.type)) S.lastActivity = Date.now();
     if (type === 'local' || type === 'speaking') S.lastActivity = Date.now();
     if (type === 'event' && data && data.type === 'assistant.thinking' && NAV.page !== 'assistant') go('assistant', { auto: true });
+    if (type === 'event' && data && data.type === 'game.started') {
+      note('Jogo detectado: ' + (data.payload.game_name || '?'));
+      if (B.prefGet('game_auto_open') !== '0' && NAV.page !== 'game' && !overlayOpenAny()) { wake(); go('game', { auto: true }); }
+    }
+    if (type === 'event' && data && data.type === 'game.ended' && NAV.page === 'game' && NAV.autoOpened) goBack();
     if (type === 'speaking' && data && data.on) wake();
     if (type === 'event' && data && /^assistant\.(response|error)/.test(data.type)) wake();
     if (type === 'pair_confirm' || type === 'needs_pairing' || type === 'ring' || type === 'local') wake();

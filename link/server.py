@@ -33,6 +33,7 @@ import tools
 from . import API_VERSION, actions
 from .events import DeltaCoalescer, EventHub, Gap
 from .gpu import GpuSampler
+from .game import GameManager
 from .modes import ModeManager
 from .sysmon import SystemSampler
 from .weather import WeatherService
@@ -686,6 +687,14 @@ class LinkService:
         self.assistant = AssistantManager(self)
         self.weather = WeatherService()
         self.modes = ModeManager(core, data_dir=self.data_dir, on_change=self._mode_changed, log=self.log)
+        self.game = GameManager(self.modes, publish=self.publish_all, data_dir=self.data_dir, log=self.log)
+
+    def publish_all(self, type_: str, payload: dict[str, Any]) -> None:
+        """Evento para todos os aparelhos pareados (ex.: game.started)."""
+        if self.enabled and hasattr(self, "store"):
+            for d in self.store.list():
+                self.hub.publish(d["id"], type_, payload)
+        self.notify_desktop({"type": type_.replace(".", "_"), **payload})
 
     def _mode_changed(self, ev: dict[str, Any]) -> None:
         payload = {"mode": ev["mode"], "previous": ev["previous"], "by": ev["by"],
@@ -737,9 +746,11 @@ class LinkService:
             self.adb_watcher.start()
         self.audit.write("core_started", epoch=self.epoch, mode=self.mode)
         self.modes.resume()
+        self.game.start()
 
     def stop(self) -> None:
         self.stopping.set()
+        self.game.stop()
         self.hub.close_all()
         if self.adb_watcher:
             self.adb_watcher.stop()
@@ -810,9 +821,9 @@ class LinkService:
                 "assistant_text": True,
                 "assistant_audio_upload": False,  # STT no Core ainda não existe
                 "speech": bool(tts) and not tts.get("error"),
-                "telemetry_system": True, "telemetry_gpu": False, "telemetry_game": False,
+                "telemetry_system": True, "telemetry_gpu": True,
                 "modes": True, "weather": WeatherService.config() is not None,
-                "agenda": True, "notes_sync": True, "dashboard_sync": False, "sync": False,
+                "agenda": True, "notes_sync": True, "telemetry_game": True, "dashboard_sync": False, "sync": False,
             },
             "actions": actions.catalog() if "actions" in dev.scopes else [],
             "limits": {"message_chars": MAX_MESSAGE_CHARS, "speech_chars": MAX_SPEECH_CHARS, "body_bytes": MAX_BODY},

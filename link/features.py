@@ -101,3 +101,48 @@ ROUTES = {
     ("GET", "/api/v1/agenda"): (r_agenda, "assistant", True),
     ("POST", "/api/v1/notes/sync"): (r_notes_sync, "assistant", True),
 }
+
+
+# --- Game Mode (fase 6) ------------------------------------------------------------------
+
+def r_game_telemetry(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    from .game import game_telemetry
+    base = svc.telemetry()
+    h._json(200, game_telemetry(svc.game, base.get("gpu"), base))
+
+
+def r_game_status(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    h._json(200, {"ok": True, **svc.game.status(), "library": svc.game.library.listing()})
+
+
+def r_game_control(h: "LinkHandler", svc: "LinkService", dev: "Device", body: dict[str, Any], q: Any) -> None:
+    """{"op": "start"|"stop"|"add"|"remove"|"detect", "exe"?, "name"?, "enabled"?}"""
+    from .server import ApiError
+    op = body.get("op")
+    exe = body.get("exe")
+    if exe is not None and not isinstance(exe, str):
+        raise ApiError(400, "bad_field", "'exe' precisa ser texto")
+    try:
+        if op == "start":
+            svc.game.manual_start(exe or None)
+        elif op == "stop":
+            svc.game.manual_stop()
+        elif op == "add":
+            svc.game.library.add(exe or "", str(body.get("name") or ""))
+        elif op == "remove":
+            svc.game.library.remove(exe or "")
+        elif op == "detect":
+            svc.game.detect = bool(body.get("enabled"))
+        else:
+            raise ApiError(400, "bad_field", "op deve ser start, stop, add, remove ou detect")
+    except ValueError as e:
+        raise ApiError(400, "bad_params", str(e)) from None
+    svc.audit.write("game", device=dev.id, op=op, exe=exe)
+    h._json(200, {"ok": True, **svc.game.status()})
+
+
+ROUTES.update({
+    ("GET", "/api/v1/telemetry/game"): (r_game_telemetry, "telemetry", True),
+    ("GET", "/api/v1/game/status"): (r_game_status, "telemetry", True),
+    ("POST", "/api/v1/game/control"): (r_game_control, "actions", True),
+})

@@ -102,6 +102,18 @@ núcleo, clock/temperatura/potência da CPU (só com LibreHardwareMonitor), RAM 
 processos por CPU e por RAM (`processes=1`) e o bloco `ai` (modo, Ollama, modelo carregado e VRAM, voz, STT).
 Ver `TELEMETRY.md`.
 
+### Game Mode (fase 6)
+
+| Rota | Escopo | Corpo / resposta |
+|---|---|---|
+| `GET /api/v1/telemetry/game` | `telemetry` | formato padronizado (`game_name`, `fps_current`, `fps_average`, `fps_1_percent_low`, `fps_0_1_percent_low`, `rendered_fps`, `displayed_fps`, `frame_time_ms`, `frame_time_graph_ms`, GPU/CPU/RAM, `provider`, `available_metrics`, `window_s`) |
+| `GET /api/v1/game/status` | `telemetry` | detecção, sessão atual, provedor de FPS e biblioteca de jogos |
+| `POST /api/v1/game/control` | `actions` | `{"op": "start"\|"stop"\|"add"\|"remove"\|"detect", "exe"?, "name"?, "enabled"?}` |
+
+Ação `screen.capture` (catálogo): captura a tela do PC em `Imagens/JARVIS`; o cliente não escolhe o caminho.
+Eventos `game.started` `{game_name, executable_name, process_id, fps_provider, fps_error}` e
+`game.ended` `{game_name, executable_name, duration_s, reason}`. Detalhes: `GAME_MODE.md`.
+
 ### Command Center (fase 4)
 
 | Rota | Escopo | Corpo / resposta |
@@ -135,7 +147,7 @@ vão exigir confirmação explícita vinculada ao `request_id`.
 
 ### Previstas, não implementadas
 
-`/dashboard/config`, `/telemetry/game|subscriptions`, `/development/*`, `/sync` geral (só notas existem).
+`/dashboard/config`, `/telemetry/subscriptions`, `/development/*`, `/sync` geral (só notas existem).
 Aparecem em `capabilities.features` como `false` até existirem.
 
 ## Eventos (SSE)

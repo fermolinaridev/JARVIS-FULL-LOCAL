@@ -90,6 +90,16 @@ def _none(params: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+def _shot_path(params: dict[str, Any]) -> dict[str, Any]:
+    """Captura só por ação explícita do usuário; o cliente não escolhe o caminho."""
+    _none(params)
+    import time
+    from pathlib import Path
+    folder = Path.home() / "Pictures" / "JARVIS"
+    folder.mkdir(parents=True, exist_ok=True)
+    return {"path": str(folder / time.strftime("captura_%Y%m%d_%H%M%S.png"))}
+
+
 ACTIONS: dict[str, Action] = {a.id: a for a in (
     Action("media.play_pause", "media_play_pause", "Tocar/pausar", _none, {}),
     Action("media.next", "media_next", "Próxima faixa", _none, {}),
@@ -102,6 +112,7 @@ ACTIONS: dict[str, Action] = {a.id: a for a in (
     Action("volume.mute", "volume_mute", "Silenciar/desfazer", _none, {}),
     Action("volume.set", "volume_set", "Definir volume",
            lambda p: {"percent": _int_param(p, "percent", 0, 100)}, {"percent": "int 0-100"}),
+    Action("screen.capture", "screenshot", "Capturar a tela do PC (Imagens/JARVIS)", _shot_path, {}),
     Action("app.open", "open_app", "Abrir aplicativo liberado", _app_param,
            {"name": "um de: " + ", ".join(sorted(SAFE_APPS))}),
 )}

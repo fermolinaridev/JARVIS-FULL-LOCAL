@@ -242,6 +242,16 @@ class MainActivity : Activity() {
             if (mode in setOf("normal", "standby", "developer", "gaming", "research")) controller.setMode(mode)
         }
         @JavascriptInterface fun refreshHome() = controller.refreshHome()
+        @JavascriptInterface fun watch(kind: String) = controller.watch(kind)
+        @JavascriptInterface fun gameControl(op: String, arg: String) = controller.gameControl(op, arg)
+        @JavascriptInterface fun gameStatus() = controller.gameStatus()
+
+        /** Preferências da interface (métricas visíveis, alternância automática...). Sem segredos. */
+        @JavascriptInterface fun prefGet(key: String): String =
+            if (PREF_KEY.matches(key)) uiPrefs.getString(key, "") ?: "" else ""
+        @JavascriptInterface fun prefSet(key: String, value: String) {
+            if (PREF_KEY.matches(key) && value.length <= 4000) uiPrefs.edit().putString(key, value).apply()
+        }
 
         /** Modo ambiente: brilho baixo (noite: mínimo). Fora dele, volta ao brilho do sistema. */
         @JavascriptInterface fun setAmbient(on: Boolean, night: Boolean) = runOnUiThread {
@@ -255,7 +265,10 @@ class MainActivity : Activity() {
         }
     }
 
+    private val uiPrefs by lazy { getSharedPreferences("jarvis_ui", Context.MODE_PRIVATE) }
+
     private companion object {
+        val PREF_KEY = Regex("[a-z_]{1,32}")
         const val ASSET_ROOT = "file:///android_asset/hud/"
         const val REQ_MIC = 7
     }

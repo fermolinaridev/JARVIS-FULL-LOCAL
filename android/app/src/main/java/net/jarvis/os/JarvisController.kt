@@ -243,29 +243,37 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     // -- telemetria do PC (só enquanto o painel está aberto)
 
     @Volatile private var telemetryOn = false
+    /** Página que assina telemetria: "monitor" (2 s) ou "game" (1 s). Invisível = nada. */
+    @Volatile private var telemetryKind = "monitor"
     private var telemetryThread: Thread? = null
 
-    fun watchTelemetry(on: Boolean) {
-        telemetryOn = on
-        if (!on || telemetryThread?.isAlive == true) return
+    fun watchTelemetry(on: Boolean) = watch(if (on) "monitor" else "")
+
+    fun watch(kind: String) {
+        telemetryOn = kind == "monitor" || kind == "game"
+        if (telemetryOn) telemetryKind = kind
+        if (!telemetryOn || telemetryThread?.isAlive == true) return
         telemetryThread = Thread({
             while (telemetryOn) {
                 val c = client
+                val game = telemetryKind == "game"
                 if (c != null) {
                     try {
                         val t0 = System.nanoTime()
-                        val r = c.request("GET", "/api/v1/telemetry/system?detail=1&processes=1", timeoutMs = 3000)
+                        val path = if (game) "/api/v1/telemetry/game" else "/api/v1/telemetry/system?detail=1&processes=1"
+                        val r = c.request("GET", path, timeoutMs = 3000)
                         val ms = (System.nanoTime() - t0) / 1_000_000
+                        val ev = if (game) "game_telemetry" else "telemetry"
                         if (r.status == 200) r.json?.let {
                             // latência medida de verdade: ida e volta da requisição pelo transporte ativo
-                            emit("telemetry", it.put("link", JSONObject().put("rtt_ms", ms).put("transport", c.transport ?: JSONObject.NULL)))
+                            emit(ev, it.put("link", JSONObject().put("rtt_ms", ms).put("transport", c.transport ?: JSONObject.NULL)))
                         }
-                        else emit("telemetry", JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
+                        else emit(ev, JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
                     } catch (_: Exception) {
-                        emit("telemetry", JSONObject().put("ok", false).put("message", "PC fora do ar"))
+                        emit(if (game) "game_telemetry" else "telemetry", JSONObject().put("ok", false).put("message", "PC fora do ar"))
                     }
                 }
-                try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(if (game) 1000 else 2000) } catch (_: InterruptedException) { break }
             }
         }, "jarvis-telemetry").apply { isDaemon = true; start() }
     }
@@ -313,6 +321,28 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         } catch (_: Exception) {
             // fica pendente; tenta de novo na próxima conexão
         }
+    }
+
+    /** Controle do Game Mode no Core: start, stop, detect (só ops conhecidas). */
+    fun gameControl(op: String, arg: String) {
+        val c = client ?: return
+        if (op !in setOf("start", "stop", "detect")) return
+        io.execute {
+            try {
+                val body = JSONObject().put("op", op)
+                if (op == "detect") body.put("enabled", arg == "1")
+                val r = c.request("POST", "/api/v1/game/control", body)
+                if (r.status == 200) r.json?.let { emit("game_status", it) }
+                else emit("error", JSONObject().put("message", LinkClient.describe(r)))
+            } catch (_: Exception) {
+                emit("error", JSONObject().put("message", "sem conexão com o Core"))
+            }
+        }
+    }
+
+    fun gameStatus() {
+        val c = client ?: return
+        io.execute { runCatching { c.getJson("/api/v1/game/status") }.getOrNull()?.let { emit("game_status", it) } }
     }
 
     fun stopRinging() {

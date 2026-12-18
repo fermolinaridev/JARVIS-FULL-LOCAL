@@ -553,6 +553,8 @@
     <button id="notes-btn" class="btn menu-item">NOTAS DO APARELHO</button>
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
     <button id="night-cfg" class="btn menu-item">MODO NOTURNO: 22:00–07:00</button>
+    <button id="kiosk-btn" class="btn menu-item">MODO QUIOSQUE: DESLIGADO</button>
+    <button id="auto-btn" class="btn menu-item">ABRIR AO LIGAR O APARELHO: SIM</button>
     <button id="home-btn" class="btn menu-item">USAR COMO TELA INICIAL</button>
     <button id="settings-btn" class="btn menu-item">CONFIGURAÇÕES DO ANDROID</button>
     <button id="unpair-btn" class="btn danger menu-item">DESPAREAR ESTE APARELHO</button>
@@ -1415,7 +1417,46 @@
   $('notes-btn').onclick = function () { show('menu', false); drawNotes(); show('notes', true); };
   $('notes-close').onclick = function () { show('notes', false); };
   $('ring-stop').onclick = function () { B.stopRinging(); show('ring', false); };
-  $('home-btn').onclick = function () { show('menu', false); B.openHomeSettings(); };
+  // -- quiosque e administração: tudo que tira o usuário do JARVIS pede o PIN quando o quiosque está ligado
+  function kst() { try { return JSON.parse(B.kioskState()); } catch (e) { return {}; } }
+  function kioskLabel() {
+    var k = kst();
+    $('kiosk-btn').textContent = 'MODO QUIOSQUE: ' + (k.wanted ? (k.device_owner ? 'TRAVADO' : 'FIXADO') : 'DESLIGADO');
+    $('auto-btn').textContent = 'ABRIR AO LIGAR O APARELHO: ' + (k.autostart ? 'SIM' : 'NÃO');
+    $('menu-info').setAttribute('data-ver', 'app ' + (k.version || '?'));
+  }
+  function askPin(why) {
+    var k = kst();
+    if (k.blocked_s > 0) { note('PIN bloqueado por ' + k.blocked_s + ' s'); return null; }
+    var p = prompt('PIN do JARVIS para ' + why + ':', '');
+    return p == null ? null : p.trim();
+  }
+  function admin(why, then) {
+    if (!kst().wanted) { then(); return; }
+    var p = askPin(why); if (p == null) return;
+    if (B.adminUnlock(p)) then(); else note('PIN incorreto');
+  }
+  $('kiosk-btn').onclick = function () {
+    var k = kst();
+    if (k.wanted) {
+      var p = askPin('sair do modo quiosque'); if (p == null) return;
+      if (B.kioskExit(p)) note('Modo quiosque desligado'); else note('PIN incorreto');
+    } else {
+      if (!k.has_pin) {
+        var a = prompt('Crie um PIN de 4 a 8 números. Ele protege a saída do quiosque e as configurações:', '');
+        if (a == null) return;
+        if (prompt('Repita o PIN:', '') !== a || !B.kioskSetPin('', a.trim())) { note('PIN não criado (4 a 8 números, iguais)'); return; }
+      }
+      if (!confirm(k.device_owner ? 'Travar o aparelho no JARVIS? Saída só pelo PIN (o botão de energia continua funcionando).'
+        : 'Fixar o JARVIS na tela? O Android vai pedir confirmação. Sem Device Owner, a fixação pode ser desfeita pelo próprio Android (docs/KIOSK.md).')) return;
+      show('menu', false);
+      if (!B.kioskEnter()) note('Não foi possível ligar o quiosque');
+    }
+    kioskLabel();
+  };
+  $('auto-btn').onclick = function () { B.setAutostart(!kst().autostart); kioskLabel(); };
+  $('menu-btn').addEventListener('click', kioskLabel);
+  $('home-btn').onclick = function () { show('menu', false); admin('trocar a tela inicial', function () { B.openHomeSettings(); }); };
   function nightLabel() {
     return 'MODO NOTURNO: ' + (nightPref('night_auto', '1') === '1' ? nightPref('night_start', '22:00') + '–' + nightPref('night_end', '07:00') : 'SÓ MANUAL') +
       ' · TELA ' + (nightPref('night_off_min', '10') === '0' ? 'SEMPRE' : 'APAGA EM ' + nightPref('night_off_min', '10') + ' MIN');
@@ -1431,10 +1472,10 @@
     $('night-cfg').textContent = nightLabel();
   };
   $('night-cfg').textContent = nightLabel();
-  $('settings-btn').onclick = function () { show('menu', false); B.openAndroidSettings(); };
+  $('settings-btn').onclick = function () { show('menu', false); admin('abrir as configurações', function () { B.openAndroidSettings(); }); };
   $('retry-btn').onclick = function () { B.retry(); show('menu', false); };
   $('unpair-btn').onclick = function () {
-    if (confirm('Desparear este aparelho? O token será revogado no Core.')) { B.unpair(); show('menu', false); }
+    admin('desparear o aparelho', function () { if (confirm('Desparear este aparelho? O token será revogado no Core.')) { B.unpair(); show('menu', false); } });
   };
   // -- ícones (SVG inline, cor do tema)
   var ICONS = {

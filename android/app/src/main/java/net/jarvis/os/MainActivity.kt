@@ -39,6 +39,10 @@ class MainActivity : Activity() {
     private val pending = ArrayList<String>()
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     private lateinit var listener: Listener
+    private lateinit var kiosk: Kiosk
+    /** Janela de 2 min liberada pelo PIN para mexer nas configurações com o quiosque ligado. */
+    @Volatile private var adminUntil = 0L
+    private fun adminOk() = !kiosk.wanted || System.currentTimeMillis() < adminUntil
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +50,7 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.setBackgroundColor(Color.parseColor("#06080f"))
         setContentView(web)
+        kiosk = Kiosk(this)
         // Terminal dedicado: a tela não apaga enquanto o JARVIS está aberto.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         immersive()
@@ -80,7 +85,7 @@ class MainActivity : Activity() {
             }
         }
 
-        web.webChromeClient = WebChromeClient() // diálogos confirm() do HUD
+        web.webChromeClient = JarvisDialogs() // diálogos do HUD com título do JARVIS (PIN oculto)
 
         controller = JarvisController(applicationContext) { type, data -> deliver(type, data) }
         controller.hasAudioPermission = { audioGranted() }
@@ -119,6 +124,9 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         immersive()
+        // Device Owner: o quiosque volta sozinho (fora da janela de administração por PIN).
+        // Sem Device Owner, a fixação de tela pede confirmação do Android: só ao ligar pelo menu.
+        if (kiosk.wanted && kiosk.isDeviceOwner && !kiosk.locked && System.currentTimeMillis() >= adminUntil) kiosk.enter()
         controller.nudge()
     }
 
@@ -216,6 +224,46 @@ class MainActivity : Activity() {
         }
     }
 
+    /** alert/confirm/prompt do HUD como diálogos nativos: título JARVIS e PIN numérico oculto. */
+    private inner class JarvisDialogs : WebChromeClient() {
+        private fun builder() = android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("J.A.R.V.I.S.").setCancelable(false)
+
+        override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+            builder().setMessage(message).setPositiveButton("OK") { _, _ -> result.confirm() }.show()
+            return true
+        }
+
+        override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+            builder().setMessage(message)
+                .setPositiveButton("OK") { _, _ -> result.confirm() }
+                .setNegativeButton("CANCELAR") { _, _ -> result.cancel() }.show()
+            return true
+        }
+
+        override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?,
+                                result: android.webkit.JsPromptResult): Boolean {
+            val input = android.widget.EditText(this@MainActivity)
+            val isPin = message?.contains("PIN") == true
+            if (isPin) input.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else input.setText(defaultValue ?: "")
+            input.setSingleLine()
+            val box = android.widget.FrameLayout(this@MainActivity).apply { setPadding(56, 8, 56, 0); addView(input) }
+            val dlg = builder().setMessage(message).setView(box)
+                .setPositiveButton("OK") { _, _ -> result.confirm(input.text.toString()) }
+                .setNegativeButton("CANCELAR") { _, _ -> result.cancel() }.create()
+            input.setOnEditorActionListener { _, _, _ -> result.confirm(input.text.toString()); dlg.dismiss(); true }
+            dlg.show()
+            return true
+        }
+    }
+
+    private fun runOnUiThreadBlocking(block: () -> Unit) {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        runOnUiThread { try { block() } finally { latch.countDown() } }
+        latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     @Suppress("DEPRECATION")
     private fun immersive() {
         if (Build.VERSION.SDK_INT >= 30) {
@@ -245,13 +293,44 @@ class MainActivity : Activity() {
         @JavascriptInterface fun unpair() = controller.unpair()
         @JavascriptInterface fun retry() = controller.nudge()
 
+        // -- modo quiosque e administração (saída sempre por PIN)
+        @JavascriptInterface fun kioskState(): String = kiosk.state().toString()
+        @JavascriptInterface fun kioskSetPin(oldPin: String, newPin: String): Boolean =
+            (!kiosk.hasPin() || kiosk.checkPin(oldPin)) && kiosk.setPin(newPin)
+        @JavascriptInterface fun kioskEnter(): Boolean {
+            var ok = false
+            runOnUiThreadBlocking { ok = kiosk.enter() }
+            return ok
+        }
+        @JavascriptInterface fun kioskExit(pin: String): Boolean {
+            if (!kiosk.checkPin(pin)) return false
+            runOnUiThread { kiosk.exit() }
+            return true
+        }
+        @JavascriptInterface fun adminUnlock(pin: String): Boolean {
+            if (!kiosk.wanted) return true
+            if (!kiosk.checkPin(pin)) return false
+            adminUntil = System.currentTimeMillis() + 120_000
+            runOnUiThread { if (kiosk.locked) runCatching { stopLockTask() } }   // volta sozinho no próximo onResume
+            return true
+        }
+        @JavascriptInterface fun kioskRelease(pin: String): Boolean {
+            if (kiosk.hasPin() && !kiosk.checkPin(pin)) return false
+            var ok = false
+            runOnUiThreadBlocking { ok = kiosk.releaseOwner() }
+            return ok
+        }
+        @JavascriptInterface fun setAutostart(on: Boolean) = kiosk.setAutostart(on)
+
         /** Saída administrativa: Configurações do Android (trocar a tela inicial, Wi-Fi, etc.). */
         @JavascriptInterface fun openAndroidSettings() = runOnUiThread {
+            if (!adminOk()) return@runOnUiThread
             runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
 
         /** Tela de escolha da tela inicial padrão (o usuário decide). */
         @JavascriptInterface fun openHomeSettings() = runOnUiThread {
+            if (!adminOk()) return@runOnUiThread
             runCatching { startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 .onFailure { openAndroidSettings() }
         }

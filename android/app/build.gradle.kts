@@ -22,8 +22,18 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // Só testes na JVM: o app em si não tem dependências além da plataforma.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20261213") // implementação real do org.json (no Android ela vem da plataforma)
 }

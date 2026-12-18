@@ -28,6 +28,12 @@ fingerprint com o do HUD e tocar **CONFERE**. Reinstalar o APK (`install -r`) ma
 Tela: o app mantém a tela acesa enquanto aberto. Para desenvolvimento também foi ligado
 `adb shell svc power stayon usb` (tela não apaga no cabo); desfazer com `adb shell svc power stayon false`.
 
+Painel Edge: a alça cinza da Samsung na borda direita fica sempre na mesma posição e pode marcar o AMOLED.
+Para um terminal dedicado, desligue em Configurações → Tela → Painéis Edge.
+
+Voz: para o reconhecimento funcionar sem internet, instale o pacote PT-BR offline do Google
+(app Google → Configurações → Voz → Reconhecimento de voz offline).
+
 ## 1. Ativar a depuração USB no A20
 
 1. Configurações → Sobre o telefone → Informações do software → toque 7 vezes em **Número de compilação**.

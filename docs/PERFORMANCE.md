@@ -104,3 +104,14 @@ ClientHello TLS a `127.0.0.1:8775` e mede o tempo até os primeiros bytes da res
 
 - O túnel foi criado sozinho pelo `AdbWatcher` (`túnel=created`) ao subir o Core com `JARVIS_LINK=usb`.
 - Não medido: requisição HTTPS completa com token pelo celular (precisa do app), Wi-Fi a partir do A20.
+
+### App no A20 (2026-12-18)
+
+| Medida | Resultado |
+|---|---|
+| Pergunta pelo app → início da fala no celular (LLM na GPU + 1ª frase no XTTS em CPU, modelos carregados) | ~14 s |
+| Core desligado e religado → app de volta a USB, sem toque | ~15 s (backoff máximo 15 s) |
+| Biblioteca de voz offline: 14 trechos sintetizados no Core e gravados no aparelho | 72 s, 1,7 MB |
+| Resposta offline com voz da biblioteca | imediata (arquivo local) |
+| `nvidia-smi --query-gpu` | ~75 ms por consulta (cache de 2 s, só sob demanda) |
+| APK de debug | ~0,9 MB |

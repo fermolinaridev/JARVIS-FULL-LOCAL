@@ -8,9 +8,9 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 | 0 — Voz (antiga fase 1) | **Concluída** para o JARVIS OS: XTTS-v2 em CPU por padrão, preservado. Pendências de voz abaixo não bloqueiam |
 | 1 — Auditoria e referência | **Concluída**: `PROJECT_AUDIT.md`, `PHONEBOX_RESEARCH.md`, `ARCHITECTURE.md`, `API_CONTRACT.md` |
 | 2 — JARVIS Link | **Concluído pelo USB** (Core + app no A20); falta o Wi-Fi real |
-| 3 — Base Android | **MVP funcionando no A20** (pareamento, conversa, voz, ações); faltam itens abaixo |
+| 3 — Base Android | **MVP em uso no A20**: conversa por texto/voz, voz do JARVIS, offline, painel do PC; faltam itens abaixo |
 | 4 — Assistant e Command Center | Pendente |
-| 5 — System Monitor (NVML, telemetria central) | Pendente |
+| 5 — System Monitor (NVML, telemetria central) | **Iniciado**: GPU via `nvidia-smi` e painel no app |
 | 6 — Game Mode (PresentMon, FrameView, detecção de jogos) | Pendente |
 | 7 — Development Center | Pendente |
 | 8 — Media Center | Pendente |
@@ -45,19 +45,23 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [x] Pareamento por código (lê o certificado pelo USB e o usuário confere o fingerprint) ou link `jarvis-link://pair` (sempre com confirmação); token cifrado com chave do Android Keystore, sem backup
 - [x] Voz: o app pede `/assistant/speech` frase a frase e toca em ordem (fila cancelável, WAV não fica salvo)
 - [x] Tela sempre acesa com o app aberto; modo imersivo
-- [ ] Testes automatizados do lado Android (unitários do parser/cliente; instrumentados)
+- [x] Testes unitários JVM do lado Android (23: pin, failover, recuperação de ação, parsers) — instrumentados ainda não
 - [ ] Leitor de QR no app (hoje: código digitado ou link via adb/app de câmera)
-- [ ] Entrada por voz (STT) e palavra de ativação; indicador de microfone
-- [ ] Proteção contra burn-in do AMOLED (escurecer/deslocar o HUD ocioso)
-- [ ] Funções locais offline (alarmes, timers, notas) e armazenamento local (Room/SQLite)
+- [x] Entrada por voz push-to-talk (reconhecedor do sistema, PT-BR, prefere offline) e indicador de microfone — reconhecimento real ainda não testado
+- [ ] Palavra de ativação "JARVIS" (exige escuta contínua: avaliar consumo, privacidade e motor offline)
+- [x] Modo ambiente anti burn-in (preto puro, deslocamento, brilho baixo) e modo noturno (22h–7h)
+- [x] Funções offline: timers, alarmes (som de alarme do aparelho), notas e hora; fallback local quando o Core cai
+- [x] Biblioteca de voz offline: frases fixas sintetizadas pelo Core e guardadas no aparelho
+- [x] Painel do PC (CPU, RAM, GPU via nvidia-smi, disco, rede, uptime)
+- [ ] Armazenamento local estruturado (Room/SQLite) e sincronização de notas com o Core (fase 7)
 - [ ] Assinatura de release (hoje só APK de debug)
 
 ## Voz — pendências herdadas (não bloqueiam o JARVIS OS)
 
 - [ ] Avaliação auditiva do usuário (CPU x GPU, original x int8)
 - [ ] Streaming real em `/api/tts`; cancelamento no servidor; descarregar o modelo
-- [ ] Biblioteca de respostas offline com a voz aprovada (para o Android)
+- [x] Biblioteca de respostas offline com a voz atual (no Android, `VoiceLibrary`) — a voz definitiva ainda depende da avaliação auditiva
 
 ## Documentos previstos
 
-`TELEMETRY.md` (fase 5) e `GAME_MODE.md` (fase 6) serão criados quando essas fases começarem.
+`TELEMETRY.md` criado (GPU já disponível). `GAME_MODE.md` (fase 6) será criado quando essa fase começar.

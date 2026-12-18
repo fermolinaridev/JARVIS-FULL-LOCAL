@@ -61,5 +61,10 @@
 - **WebView:** carrega só `file:///android_asset/hud/`; CSP `default-src 'none'`; navegação bloqueada e
   qualquer outra requisição recebe 403; sem acesso a arquivos/conteúdo. A ponte JS expõe só comandos
   (`send`, `cancel`, `action`, pareamento), sem acesso genérico à rede ou a credenciais.
-- **Áudio:** o WAV da fala é apagado logo após tocar. O app não pede microfone (ainda não há STT).
+- **Áudio:** o WAV da fala é apagado logo após tocar; só as frases fixas da biblioteca offline ficam em
+  `files/voice/` (apagadas ao desparear).
+- **Microfone:** só push-to-talk, permissão pedida no primeiro uso, fechado quando o app sai da tela,
+  indicador "● MIC" enquanto aberto. O app não grava áudio: recebe só o texto do reconhecedor do sistema
+  (Google no A20), que pode usar a rede se o pacote PT-BR offline não estiver instalado.
+- **Dados locais:** notas, timers e alarmes em SharedPreferences privadas, fora de backup.
 - **Limitações:** APK de debug (assinatura de desenvolvimento); sem testes automatizados no Android ainda.

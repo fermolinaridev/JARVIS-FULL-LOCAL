@@ -14,3 +14,6 @@ link_data/
 # dados pessoais
 notes.json
 screenshot_*.png
+
+# binários de terceiros baixados localmente (PresentMon, LibreHardwareMonitor)
+tools/

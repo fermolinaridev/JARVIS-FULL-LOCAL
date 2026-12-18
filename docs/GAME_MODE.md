@@ -69,3 +69,12 @@ O JARVIS usa uma sessão ETW com nome próprio (`JARVIS_PresentMon`): nunca ence
 Os benchmarks pedidos (JARVIS desligado × ativo × Game Mode; frequências de coleta; provedores) precisam de um
 jogo real e do PresentMon instalado. **Nenhum número de impacto em FPS foi medido ainda**; quando for, entra em
 `PERFORMANCE.md` com o jogo, a cena e o método.
+
+## PresentMon instalado (2026-12-18)
+
+- `tools/presentmon/PresentMon-2.6.1-x64.exe` (console, release oficial GameTechDev/PresentMon v2.6.1),
+  SHA-256 `809c3396…142845a` igual ao publicado, assinatura Authenticode da Intel válida. Detectado sozinho.
+- Sem elevação ele falha com "access denied" (ETW). O Game Mode mostra "sem permissão para ETW". Para liberar sem
+  rodar o JARVIS como administrador: pôr o usuário no grupo **Performance Log Users** (SID `S-1-5-32-559`;
+  no Windows em português, "Usuários do log de desempenho") e sair/entrar na conta:
+  `Add-LocalGroupMember -SID S-1-5-32-559 -Member $env:USERNAME` (PowerShell como administrador).

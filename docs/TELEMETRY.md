@@ -41,3 +41,14 @@ Command Center → MONITOR: GPU (uso, VRAM, temperatura em vermelho a partir de 
 CPU (total e barras por núcleo, clock, temperatura, potência), RAM (livre e processos que mais usam), discos
 (espaço, leitura/escrita), rede (↓/↑ e latência até o Core), IA (modo, Ollama, modelo e VRAM, voz) e processos
 por CPU. No rodapé, a lista do que não tem sensor.
+
+## LibreHardwareMonitor instalado (2026-12-18)
+
+- `tools/lhm/` (release oficial v0.9.6, `LibreHardwareMonitor.zip`, SHA-256 `086d9f1b…529c001` igual ao
+  publicado; o executável não é assinado, como em todas as versões do projeto).
+- `tools/lhm/LibreHardwareMonitor.config`: servidor web **só em 127.0.0.1:8085**, sem autenticação (não sai do PC),
+  inicia minimizado na bandeja. O `start.bat` define `JARVIS_LHM_URL` sozinho quando a pasta existe.
+- O programa pede administrador (UAC) para ler os sensores da CPU e pode pedir para instalar o driver PawnIO.
+  Driver de kernel é decisão do usuário; alguns anti-cheats não gostam de drivers de monitoramento — se um jogo
+  reclamar, feche o LHM antes de jogar.
+- Se o Windows perguntar sobre o firewall ao abrir o LHM, **não** libere: o JARVIS lê só pelo localhost.

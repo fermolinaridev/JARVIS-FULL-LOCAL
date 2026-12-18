@@ -14,6 +14,8 @@ REM JARVIS Link pelo USB (app JARVIS OS no celular). Escuta só em 127.0.0.1:877
 REM exige token de dispositivo pareado e cria o túnel adb sozinho. Para desligar:
 REM   set JARVIS_LINK=off   (antes de rodar este arquivo). Wi-Fi: JARVIS_LINK=lan.
 if not defined JARVIS_LINK set "JARVIS_LINK=usb"
+REM Sensores da CPU: LibreHardwareMonitor em tools\lhm (servidor web só em 127.0.0.1:8085).
+if not defined JARVIS_LHM_URL if exist "%~dp0tools\lhm\LibreHardwareMonitor.exe" set "JARVIS_LHM_URL=http://127.0.0.1:8085/data.json"
 
 REM Roda minimizado, redirecionando logs
 start "JARVIS" /MIN cmd /c "%PY% -u main.py >> jarvis.log 2>&1"

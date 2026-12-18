@@ -84,6 +84,7 @@ class MainActivity : Activity() {
 
         controller = JarvisController(applicationContext) { type, data -> deliver(type, data) }
         controller.hasAudioPermission = { audioGranted() }
+        controller.broadcastsProvider = { localBroadcasts() }
         controller.requestAudioPermission = { after -> runOnUiThread { pendingAudio = after; requestPermissions(arrayOf(audioPermission()), REQ_AUDIO) } }
         listener = Listener(this) { deliver("mic", it) }
         listener.onFinal = { text -> deliver("mic", JSONObject().put("state", "final").put("text", text)) }
@@ -182,6 +183,23 @@ class MainActivity : Activity() {
         intent.data = null
     }
 
+    /** Broadcast IPv4 das redes ativas do aparelho (Wi-Fi), para o Wake-on-LAN. */
+    private fun localBroadcasts(): List<String> {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val out = ArrayList<String>()
+        runCatching {
+            for (n in cm.allNetworks) {
+                val lp = cm.getLinkProperties(n) ?: continue
+                for (la in lp.linkAddresses) {
+                    val host = la.address.hostAddress ?: continue
+                    if (la.address is java.net.Inet4Address && !la.address.isLoopbackAddress)
+                        net.jarvis.os.local.WakeOnLan.broadcastOf(host, la.prefixLength)?.let { out.add(it) }
+                }
+            }
+        }
+        return out
+    }
+
     private fun watchNetwork() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -256,6 +274,8 @@ class MainActivity : Activity() {
             if (mode in setOf("normal", "standby", "developer", "gaming", "research")) controller.setMode(mode)
         }
         @JavascriptInterface fun refreshHome() = controller.refreshHome()
+        @JavascriptInterface fun wakePc() = controller.wakePc()
+        @JavascriptInterface fun offlineCache(): String = controller.offlineCache().toString()
         @JavascriptInterface fun watch(kind: String) = controller.watch(kind)
         @JavascriptInterface fun music(op: String) {
             if (op in setOf("play", "pause", "resume", "toggle", "next", "prev", "stop")) controller.music(op)

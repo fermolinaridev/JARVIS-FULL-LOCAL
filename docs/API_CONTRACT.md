@@ -114,6 +114,14 @@ Ação `screen.capture` (catálogo): captura a tela do PC em `Imagens/JARVIS`; o
 Eventos `game.started` `{game_name, executable_name, process_id, fps_provider, fps_error}` e
 `game.ended` `{game_name, executable_name, duration_s, reason}`. Detalhes: `GAME_MODE.md`.
 
+### Energia (fase 9)
+
+| Rota | Escopo | Corpo / resposta |
+|---|---|---|
+| `GET /api/v1/power/info` | `telemetry` | `{hostname, lan:{interface, mac, ip, broadcast, wired, speed_mbps}, wol:{port, windows:{wake_armed, wake_programmable, fast_startup, ready, problems}}}` |
+
+O Magic Packet é enviado pelo próprio celular (o Core está desligado nessa hora). Detalhes: `WAKE_ON_LAN.md`.
+
 ### Media Center (fase 8)
 
 | Rota | Escopo | Corpo / resposta |

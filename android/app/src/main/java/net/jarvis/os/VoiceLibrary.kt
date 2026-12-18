@@ -32,13 +32,16 @@ object VoiceLibrary {
         "research" to "Modo pesquisa ativado.",
     )
     const val DEV_ATTENTION = "Um agente precisa da sua atenção no computador, senhor."
+    const val WOL_NO_MAC = "Ainda não sei o endereço do computador, senhor. Conecte-o uma vez com o JARVIS ligado."
+    const val WOL_NO_NET = "Não consegui enviar o sinal, senhor. O aparelho está no Wi-Fi de casa?"
+    const val WOL_TIMEOUT = "O computador não respondeu em 3 minutos, senhor. Veja se o Wake-on-LAN está habilitado."
     const val BOOTING = "Iniciando o computador."
     const val PC_ONLINE = "Computador operacional."
 
     val PHRASES: List<String> = listOf(
         AT_YOUR_SERVICE, NOTE_SAVED, NO_NOTES, NO_TIMERS, NO_TIMERS_TO_CANCEL, NO_ALARMS_TO_CANCEL,
         TIMER_CANCELLED, ALARM_CANCELLED, TIME_UP, CORE_OFFLINE, CORE_FAILED,
-        MODE_FAILED, MODE_BLOCKS_LLM, BOOTING, PC_ONLINE, DEV_ATTENTION,
+        MODE_FAILED, MODE_BLOCKS_LLM, BOOTING, PC_ONLINE, DEV_ATTENTION, WOL_NO_MAC, WOL_NO_NET, WOL_TIMEOUT,
     ) + MODE_DONE.values
 
     /** Os trechos exatamente como o Speaker os pede (mesma divisão em frases). */

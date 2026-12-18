@@ -77,4 +77,14 @@ class LocalCommandsTest {
         assertNull(on("toca Thunderstruck no youtube"))
         assertNull(on("toca pink floyd"))               // sem "no celular": pode ser pedido ao PC
     }
+
+    @Test fun powerAndNight() {
+        assertEquals(LocalCommand.WakePc, off("JARVIS, ligue meu computador"))
+        assertEquals(LocalCommand.WakePc, off("ligar o PC"))
+        assertEquals(LocalCommand.WakePc, on("acorda o computador"))
+        assertEquals(LocalCommand.Night(true), off("boa noite"))
+        assertEquals(LocalCommand.Night(true), on("modo noturno"))
+        assertEquals(LocalCommand.Night(false), on("bom dia"))
+        assertNull(on("ligar a luz"))
+    }
 }

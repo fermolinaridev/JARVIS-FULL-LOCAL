@@ -227,6 +227,21 @@
   .tr small { display: block; color: var(--text-dim); font-size: 11px; }
   .tr.on { color: var(--gold); }
 
+  /* Night Mode: preto, cores suaves, sem animação */
+  body.p-night { background: #000; }
+  body.p-night header { visibility: hidden; }
+  #page-night { background: #000; align-items: center; justify-content: center; }
+  #n-inner { display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform 3s ease; }
+  #n-clock { font-size: 88px; color: #7a3c16; letter-spacing: 4px; line-height: 1; }
+  #n-date { font-size: 15px; color: #4a2a12; letter-spacing: 3px; }
+  .n-line { font-size: 15px; color: #6a3a18; letter-spacing: 2px; min-height: 20px; text-align: center; }
+  .n-dim { font-size: 12px; color: #3e2410; letter-spacing: 2px; text-align: center; min-height: 16px; }
+  .n-btns { display: flex; gap: 10px; margin-top: 26px; }
+  .n-btns button { height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid #2e1a0a; background: #000;
+    color: #6a3a18; font-family: inherit; font-size: 12px; letter-spacing: 2px; }
+  #n-off { position: fixed; inset: 0; background: #000; display: none; z-index: 25; }
+  #n-off.on { display: block; }
+
   /* Modo ambiente: anti burn-in do AMOLED (preto puro = pixel apagado) */
   #ambient { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
     align-items: center; justify-content: center; z-index: 20; }
@@ -281,6 +296,7 @@
         <button class="sc" data-go="game"><span data-icon="game"></span>JOGO</button>
         <button class="sc" data-go="dev"><span data-icon="code"></span>DEV</button>
         <button class="sc" data-go="media"><span data-icon="music"></span>MÍDIA</button>
+        <button class="sc" data-go="night"><span data-icon="moon"></span>NOITE</button>
         <button class="sc" data-go="notes"><span data-icon="note"></span>NOTAS</button>
         <button class="sc" data-go="menu"><span data-icon="menu"></span>MENU</button>
       </div>
@@ -328,6 +344,26 @@
     <button id="send" class="btn">ENVIAR</button>
   </div>
   </section>
+
+  <!-- Night Mode -->
+  <section id="page-night" class="page">
+    <div id="n-inner">
+      <div id="n-clock">--:--</div>
+      <div id="n-date"></div>
+      <div class="n-line" id="n-alarm"></div>
+      <div class="n-line" id="n-timers"></div>
+      <div class="n-dim" id="n-weather"></div>
+      <div class="n-dim" id="n-batt"></div>
+      <div class="n-dim" id="n-pc"></div>
+      <div class="n-btns">
+        <button id="n-wol">LIGAR PC</button>
+        <button id="n-talk">FALAR</button>
+        <button id="n-exit">SAIR</button>
+      </div>
+      <div class="n-dim" id="n-wol-st" style="margin-top:8px"></div>
+    </div>
+  </section>
+  <div id="n-off"></div>
 
   <!-- Media Center -->
   <section id="page-media" class="page">
@@ -492,6 +528,7 @@
     <button id="pc-btn" class="btn menu-item">PAINEL DO PC</button>
     <button id="notes-btn" class="btn menu-item">NOTAS DO APARELHO</button>
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
+    <button id="night-cfg" class="btn menu-item">MODO NOTURNO: 22:00–07:00</button>
     <button id="home-btn" class="btn menu-item">USAR COMO TELA INICIAL</button>
     <button id="settings-btn" class="btn menu-item">CONFIGURAÇÕES DO ANDROID</button>
     <button id="unpair-btn" class="btn danger menu-item">DESPAREAR ESTE APARELHO</button>
@@ -501,7 +538,7 @@
   <!-- Notas locais -->
   <div id="notes" class="overlay">
     <h2>NOTAS DO APARELHO</h2>
-    <small>Feitas com o PC fora do ar. A sincronização com o Core chega na fase 7.</small>
+    <small>Feitas com o PC fora do ar. Vão para as notas do PC quando ele voltar.</small>
     <div id="notes-list"></div>
     <button id="notes-close" class="btn menu-item">FECHAR</button>
   </div>
@@ -653,7 +690,7 @@
 
   // -- navegação: páginas visuais separadas do modo operacional
   var NAV = { page: null, stack: [], autoOpened: false, lastManual: 0, lastAuto: 0 };
-  var PAGES = ['home', 'assistant', 'monitor', 'game', 'dev', 'media'];
+  var PAGES = ['home', 'assistant', 'monitor', 'game', 'dev', 'media', 'night'];
   function go(page, opts) {
     opts = opts || {};
     if (PAGES.indexOf(page) < 0 || page === NAV.page) return;
@@ -669,7 +706,7 @@
     }
     document.body.className = document.body.className.replace(/\bp-\w+/g, '').trim() + ' p-' + page;
     $('back-home').style.display = page === 'home' ? 'none' : '';
-    if (window.onPage) window.onPage(page);
+    if (window.onPage) window.onPage(page, NAV.stack[NAV.stack.length - 1]);
   }
   function goBack() {
     var prev = NAV.stack.pop() || 'home';
@@ -711,7 +748,7 @@
     } else {
       $('t-pc').className = 'tile na';
       $('pc-state').textContent = S.link === 'RECONNECTING' ? 'procurando…' : 'fora do ar';
-      $('pc-ai').textContent = 'offline: timers, alarmes, notas e hora';
+      $('pc-ai').textContent = 'toque para ligar · offline: timers, alarmes, notas';
     }
     // bateria
     var b = S.battery;
@@ -793,10 +830,69 @@
     else go(g);
   };
   $('back-home').onclick = function () { go('home'); };
+  $('t-pc').onclick = function () { if (!online() && confirm('Ligar o computador pela rede (Wake-on-LAN)?')) B.wakePc(); };
   $('h-talk').onclick = function () { go('assistant'); setTimeout(function () { $('input').focus(); }, 50); };
   $('h-mic').onclick = function () { go('assistant', { auto: true }); $('mic-btn').onclick(); };
   setInterval(function () { if (NAV.page === 'home' && online()) B.refreshHome(); }, 10 * 60000);
   setInterval(function () { if (NAV.page === 'home' && S.clock && S.clock.length) drawHome(); }, 1000);
+
+  // -- Night Mode (autônomo: só dados locais e o que ficou guardado do PC)
+  var NIGHT = { offTimer: 0, autoOn: false };
+  function nightPref(k, def) { var v = ''; try { v = B.prefGet(k); } catch (e) {} return v || def; }
+  function hm(str) { var m = /^(\d{1,2}):(\d{2})$/.exec(str || ''); return m ? +m[1] * 60 + +m[2] : null; }
+  function inNightWindow() {
+    var a = hm(nightPref('night_start', '22:00')), b = hm(nightPref('night_end', '07:00'));
+    if (a == null || b == null || nightPref('night_auto', '1') !== '1') return false;
+    var d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    return a <= b ? m >= a && m < b : m >= a || m < b;
+  }
+  function drawNight() {
+    $('n-clock').textContent = $('clock').textContent;
+    $('n-date').textContent = $('hdate').textContent;
+    var items = (S.clock || []).slice().sort(function (x, y) { return x.at - y.at; });
+    var al = items.filter(function (x) { return x.kind === 'alarm'; })[0];
+    $('n-alarm').textContent = al ? '⏰ ' + pad(new Date(al.at).getHours()) + ':' + pad(new Date(al.at).getMinutes()) : 'sem alarme';
+    var tm = items.filter(function (x) { return x.kind === 'timer'; });
+    $('n-timers').textContent = tm.map(function (x) { return '⏱ ' + fmtLeft(x.at - Date.now()); }).join('   ');
+    var w = S.weather && S.weather.ok !== false && S.weather.configured ? S.weather : null;
+    if (!w) { try { w = JSON.parse(B.offlineCache()).weather; } catch (e) {} }
+    $('n-weather').textContent = w && w.temperature_c != null ? Math.round(w.temperature_c) + '° ' + (w.description || '') + (online() ? '' : ' (última leitura)') : '';
+    var b = S.battery;
+    $('n-batt').textContent = b && b.percent != null ? 'bateria ' + b.percent + '%' + (b.charging ? ' · carregando' : '') : '';
+    $('n-pc').textContent = online() ? 'PC ligado · JARVIS completo' : 'PC fora do ar · JARVIS local: timers, alarmes, notas, música';
+    $('n-wol').style.display = online() ? 'none' : '';
+  }
+  function nightShift() {
+    var dx = Math.round((Math.random() * 2 - 1) * 14), dy = Math.round((Math.random() * 2 - 1) * 50);
+    $('n-inner').style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+  }
+  function armNightOff() {   // "tela apagada": preto total depois de N minutos; toque reativa
+    clearTimeout(NIGHT.offTimer);
+    var min = parseInt(nightPref('night_off_min', '10'), 10);
+    if (min > 0) NIGHT.offTimer = setTimeout(function () { if (NAV.page === 'night') $('n-off').className = 'on'; }, min * 60000);
+  }
+  function enterNight() { drawNight(); nightShift(); armNightOff(); B.setAmbient(true, true); }
+  function leaveNight() { clearTimeout(NIGHT.offTimer); $('n-off').className = ''; B.setAmbient(false, false); }
+  $('n-off').addEventListener('touchstart', function (e) { e.preventDefault(); $('n-off').className = ''; armNightOff(); });
+  $('n-off').addEventListener('mousedown', function () { $('n-off').className = ''; armNightOff(); });
+  $('n-exit').onclick = function () { NIGHT.autoOn = false; go('home'); };
+  $('n-talk').onclick = function () { go('assistant', { auto: true }); $('mic-btn').onclick(); };
+  $('n-wol').onclick = function () { $('n-wol-st').textContent = 'enviando…'; B.wakePc(); };
+  handlers.wol = function (d) {
+    var t = { sending: 'enviando o sinal…', waiting: 'sinal enviado · aguardando o PC responder…', online: 'PC operacional',
+              failed: d.message || 'falhou', timeout: 'o PC não respondeu em 3 min' }[d.state] || '';
+    $('n-wol-st').textContent = t; note('Wake-on-LAN: ' + t);
+  };
+  handlers.night = function (d) { if (d.on) { go('night'); } else if (NAV.page === 'night') go('home'); };
+  setInterval(function () {
+    if (NAV.page === 'night') { drawNight(); if (new Date().getSeconds() < 2) nightShift(); }
+  }, 2000);
+  setInterval(function () {   // horário noturno: oferece o Night Mode; não interrompe conversa nem jogo
+    var inWin = inNightWindow();
+    if (inWin && NAV.page !== 'night' && !NIGHT.autoOn && NAV.page !== 'game' && !S.busy && !S.speaking && S.mic === 'idle' &&
+        !overlayOpenAny() && Date.now() - lastTouch > IDLE_MS) { NIGHT.autoOn = true; go('night', { auto: true }); }
+    if (!inWin && NIGHT.autoOn) { NIGHT.autoOn = false; if (NAV.page === 'night') go('home'); }
+  }, 30000);
 
   // -- Media Center
   function mmss(sec) { if (sec == null || isNaN(sec)) return ''; sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + pad(sec % 60); }
@@ -1083,7 +1179,11 @@
   function closePc() { goBack(); }
   // assinatura de telemetria só enquanto a página que usa estiver visível
   var WATCHED = { monitor: 1, game: 1, dev: 1, media: 1 };
-  window.onPage = function (page) { B.watch(ambient || !WATCHED[page] ? '' : page); if (page === 'media') enterMedia(); };
+  window.onPage = function (page, prev) {
+    B.watch(ambient || !WATCHED[page] ? '' : page);
+    if (page === 'media') enterMedia();
+    if (page === 'night') enterNight(); else if (prev === 'night') leaveNight();
+  };
 
   // -- timers e alarmes ativos (a contagem é local: o relógio é do próprio aparelho)
   S.clock = [];
@@ -1163,6 +1263,21 @@
   $('notes-close').onclick = function () { show('notes', false); };
   $('ring-stop').onclick = function () { B.stopRinging(); show('ring', false); };
   $('home-btn').onclick = function () { show('menu', false); B.openHomeSettings(); };
+  function nightLabel() {
+    return 'MODO NOTURNO: ' + (nightPref('night_auto', '1') === '1' ? nightPref('night_start', '22:00') + '–' + nightPref('night_end', '07:00') : 'SÓ MANUAL') +
+      ' · TELA ' + (nightPref('night_off_min', '10') === '0' ? 'SEMPRE' : 'APAGA EM ' + nightPref('night_off_min', '10') + ' MIN');
+  }
+  $('night-cfg').onclick = function () {
+    var r = prompt('Horário do modo noturno (ex.: 22:00-07:00) ou "manual":', nightPref('night_start', '22:00') + '-' + nightPref('night_end', '07:00'));
+    if (r == null) return;
+    var m = /^\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*$/.exec(r);
+    if (/manual/i.test(r)) B.prefSet('night_auto', '0');
+    else if (m && hm(m[1]) != null && hm(m[1]) < 1440 && hm(m[2]) < 1440) { B.prefSet('night_auto', '1'); B.prefSet('night_start', m[1]); B.prefSet('night_end', m[2]); }
+    var o = prompt('Apagar a tela do modo noturno depois de quantos minutos? (0 = nunca)', nightPref('night_off_min', '10'));
+    if (o != null && /^\d{1,3}$/.test(o.trim())) B.prefSet('night_off_min', o.trim());
+    $('night-cfg').textContent = nightLabel();
+  };
+  $('night-cfg').textContent = nightLabel();
   $('settings-btn').onclick = function () { show('menu', false); B.openAndroidSettings(); };
   $('retry-btn').onclick = function () { B.retry(); show('menu', false); };
   $('unpair-btn').onclick = function () {
@@ -1181,6 +1296,8 @@
     home: '<path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" />',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />',
     note: '<path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h4" />',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />',
+    power: '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0" />',
     music: '<path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" />',
     code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />',
     game: '<rect x="2" y="7" width="20" height="11" rx="5" /><path d="M7 10v5M4.5 12.5h5" /><circle cx="16" cy="11.5" r="1" fill="currentColor" /><circle cx="18.5" cy="14" r="1" fill="currentColor" />'
@@ -1220,7 +1337,7 @@
   // -- modo ambiente (anti burn-in) e modo noturno
   var IDLE_MS = 120000, lastTouch = Date.now(), ambient = false;
   // Páginas de acompanhamento ao vivo (monitor, jogo) esperam mais antes do modo ambiente.
-  function idleLimit() { return NAV.page === 'monitor' || NAV.page === 'game' ? 600000 : IDLE_MS; }
+  function idleLimit() { return NAV.page === 'night' ? Infinity : NAV.page === 'monitor' || NAV.page === 'game' ? 600000 : IDLE_MS; }
   function isNight() { var h = new Date().getHours(); return h >= 22 || h < 7; }
   function overlayOpen() {   // o painel do PC não impede o modo ambiente (é fechado ao entrar nele)
     var open = document.querySelectorAll('.overlay.show');

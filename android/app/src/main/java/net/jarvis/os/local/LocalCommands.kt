@@ -17,6 +17,10 @@ sealed class LocalCommand {
     data class SetMode(val mode: String) : LocalCommand()
     /** Player local do aparelho: op = play (query opcional), pause, resume, next, prev, stop. */
     data class Music(val op: String, val query: String = "") : LocalCommand()
+    /** Wake-on-LAN: ligar o computador pelo Wi-Fi (funciona com o PC desligado). */
+    object WakePc : LocalCommand()
+    /** Abrir (true) ou sair (false) do Night Mode. */
+    data class Night(val on: Boolean) : LocalCommand()
 }
 
 /**
@@ -113,6 +117,11 @@ object LocalCommands {
         if (t.isEmpty() || t.length > 200) return null
 
         parseMusic(t)?.let { return it }
+
+        if (Regex("^(ligar?|liga|ligue|acordar?|acorda|acorde|iniciar?|inicia|inicie|despertar?)( o| meu| o meu)? (computador|pc|desktop)$").matches(t))
+            return LocalCommand.WakePc
+        if (Regex("^(boa noite|modo noturno|modo noite|ativar? (o )?modo noturno)$").matches(t)) return LocalCommand.Night(true)
+        if (Regex("^(bom dia|sair do modo noturno|desativar? (o )?modo noturno)$").matches(t)) return LocalCommand.Night(false)
 
         // modos operacionais: sempre determinísticos (nunca passam pelo LLM)
         MODE.find(t)?.let { m ->

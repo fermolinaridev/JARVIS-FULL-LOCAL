@@ -18,6 +18,7 @@ import net.jarvis.os.local.LocalCommand
 import net.jarvis.os.local.LocalCommands
 import net.jarvis.os.local.LocalNotes
 import net.jarvis.os.local.LocalPlayer
+import net.jarvis.os.local.WakeOnLan
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -242,6 +243,8 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             }
             is LocalCommand.SetMode -> setMode(cmd.mode)
             is LocalCommand.Music -> music(cmd.op, cmd.query, speak = true)
+            LocalCommand.WakePc -> wakePc()
+            is LocalCommand.Night -> emit("night", JSONObject().put("on", cmd.on))
             LocalCommand.TellTime -> {
                 val now = Date()
                 localReply("São ${SimpleDateFormat("HH'h'mm", Locale("pt", "BR")).format(now)}, senhor.")
@@ -360,10 +363,74 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         runCatching { c.getJson("/api/v1/modes") }.getOrNull()?.let { out.put("modes", it) }
         runCatching { c.getJson("/api/v1/weather", timeoutMs = 9000) }.getOrNull()?.let { out.put("weather", it) }
         runCatching { c.getJson("/api/v1/agenda") }.getOrNull()?.let { out.put("agenda", it) }
+        // dados do Wake-on-LAN e último clima ficam no aparelho para quando o PC estiver desligado
+        runCatching { c.getJson("/api/v1/power/info", timeoutMs = 15000) }.getOrNull()?.let {
+            localPrefs.edit().putString("power", it.toString()).apply()
+            out.put("power", it)
+        }
+        out.optJSONObject("weather")?.takeIf { it.optBoolean("ok") && it.optBoolean("configured") }?.let {
+            localPrefs.edit().putString("weather", it.toString()).apply()
+        }
         emit("home", out)
     }
 
     fun refreshHome() = io.execute { loadHome() }
+
+    private val localPrefs = context.getSharedPreferences("jarvis_local", Context.MODE_PRIVATE)
+
+    /** Dados guardados para uso offline (Night Mode, Wake-on-LAN). */
+    fun offlineCache(): JSONObject = JSONObject()
+        .put("power", localPrefs.getString("power", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
+        .put("weather", localPrefs.getString("weather", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
+
+    @Volatile private var waking = false
+    var broadcastsProvider: () -> List<String> = { emptyList() }
+
+    /**
+     * Wake-on-LAN: confirma pela voz guardada, manda o Magic Packet pelo Wi-Fi e só
+     * diz "operacional" quando o Core responder de verdade (no máximo 3 min).
+     */
+    fun wakePc() {
+        if (coreOnline()) { localReply("O computador já está ligado, senhor."); return }
+        val power = offlineCache().optJSONObject("power")
+        val lan = power?.optJSONObject("lan")
+        val mac = lan?.optString("mac").orEmpty()
+        if (WakeOnLan.parseMac(mac) == null) {
+            localReply(VoiceLibrary.WOL_NO_MAC)
+            return
+        }
+        if (waking) return
+        waking = true
+        if (voiceEnabled) speaker.speak(VoiceLibrary.BOOTING)
+        emit("wol", JSONObject().put("state", "sending"))
+        Thread({
+            try {
+                val dests = (broadcastsProvider() + listOfNotNull(lan?.optString("broadcast").takeIf { !it.isNullOrEmpty() })).toSet()
+                val sent = runCatching { WakeOnLan.send(mac, dests) }.getOrDefault(0)
+                if (sent == 0) {
+                    emit("wol", JSONObject().put("state", "failed").put("message", "sem rede para enviar o pacote"))
+                    localReply(VoiceLibrary.WOL_NO_NET)
+                    return@Thread
+                }
+                emit("wol", JSONObject().put("state", "waiting").put("sent", sent))
+                val deadline = System.currentTimeMillis() + 180_000
+                while (System.currentTimeMillis() < deadline) {
+                    Thread.sleep(5000)
+                    nudge()
+                    if (coreOnline()) {
+                        emit("wol", JSONObject().put("state", "online"))
+                        if (voiceEnabled) speaker.speak(VoiceLibrary.PC_ONLINE)
+                        emit("local", JSONObject().put("text", VoiceLibrary.PC_ONLINE))
+                        return@Thread
+                    }
+                }
+                emit("wol", JSONObject().put("state", "timeout"))
+                localReply(VoiceLibrary.WOL_TIMEOUT)
+            } finally {
+                waking = false
+            }
+        }, "jarvis-wol").apply { isDaemon = true; start() }
+    }
 
     private fun syncNotes(c: LinkClient) {
         val pending = notes.pending()

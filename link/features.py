@@ -201,3 +201,15 @@ ROUTES.update({
     ("GET", "/api/v1/media"): (r_media, "telemetry", True),
     ("POST", "/api/v1/media/control"): (r_media_control, "actions", True),
 })
+
+
+# --- Energia / Wake-on-LAN (fase 9) ---------------------------------------------------------
+
+def r_power_info(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
+    from .power import power_info
+    h._json(200, power_info())
+
+
+ROUTES.update({
+    ("GET", "/api/v1/power/info"): (r_power_info, "telemetry", True),
+})

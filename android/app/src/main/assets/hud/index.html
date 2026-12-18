@@ -103,6 +103,13 @@
   .note-row small { display: block; }
   #notes-list { max-height: 60vh; overflow-y: auto; }
 
+  [data-icon] svg { width: 22px; height: 22px; vertical-align: middle; }
+  .q { display: flex; align-items: center; justify-content: center; }
+  #mic-btn.on { color: var(--danger); border-color: rgba(240,88,74,0.6); background: rgba(240,88,74,0.12); }
+  #reactor.listening .ring.r3 { border-color: var(--gold-glow); box-shadow: 0 0 30px rgba(255,210,122,0.55); }
+  #reactor.listening .core { animation: fast 1.6s ease-in-out infinite; }
+  #mic-chip { margin-right: 6px; }
+
   /* Painel do PC */
   #pc { justify-content: flex-start; padding-top: 40px; gap: 12px; overflow-y: auto; }
   .card { border: 1px solid var(--panel-bd); background: var(--panel-bg); border-radius: 12px; padding: 12px 14px; }
@@ -135,7 +142,7 @@
 <body>
   <header>
     <span class="brand">J.A.R.V.I.S.</span>
-    <span id="link" class="chip">INICIANDO</span>
+    <span><span id="mic-chip" class="chip bad" style="display:none">● MIC</span> <span id="link" class="chip">INICIANDO</span></span>
   </header>
   <div id="clock">--:--</div>
   <div id="date"></div>
@@ -149,16 +156,17 @@
   <div id="log"></div>
 
   <div id="quick">
-    <button class="q" data-a="media.previous" aria-label="Anterior">⏮</button>
-    <button class="q" data-a="media.play_pause" aria-label="Tocar ou pausar">⏯</button>
-    <button class="q" data-a="media.next" aria-label="Próxima">⏭</button>
-    <button class="q" data-a="volume.down" data-p='{"steps":4}' aria-label="Baixar volume">🔉</button>
-    <button class="q" data-a="volume.up" data-p='{"steps":4}' aria-label="Aumentar volume">🔊</button>
-    <button class="q" data-a="volume.mute" aria-label="Mudo">🔇</button>
+    <button class="q" data-a="media.previous" data-icon="prev" aria-label="Anterior"></button>
+    <button class="q" data-a="media.play_pause" data-icon="playpause" aria-label="Tocar ou pausar"></button>
+    <button class="q" data-a="media.next" data-icon="next" aria-label="Próxima"></button>
+    <button class="q" data-a="volume.down" data-p='{"steps":4}' data-icon="voldown" aria-label="Baixar volume"></button>
+    <button class="q" data-a="volume.up" data-p='{"steps":4}' data-icon="volup" aria-label="Aumentar volume"></button>
+    <button class="q" data-a="volume.mute" data-icon="mute" aria-label="Mudo"></button>
   </div>
 
   <div id="bar">
-    <button id="menu-btn" class="btn icon" aria-label="Menu">☰</button>
+    <button id="menu-btn" class="btn icon" data-icon="menu" aria-label="Menu"></button>
+    <button id="mic-btn" class="btn icon" data-icon="mic" aria-label="Falar"></button>
     <input id="input" type="text" maxlength="2000" placeholder="Fale com o JARVIS…" autocomplete="off" enterkeyhint="send">
     <button id="send" class="btn">ENVIAR</button>
   </div>
@@ -292,8 +300,9 @@
     var l = LINK_LABEL[S.link] || [S.link, ''];
     $('link').textContent = l[0]; $('link').className = 'chip ' + l[1];
     var r = $('reactor');
-    r.className = S.speaking ? 'speaking' : S.busy ? 'thinking' : online() ? '' : 'offline';
-    $('status').textContent = S.speaking ? 'FALANDO' : S.busy ? 'PROCESSANDO' :
+    var listening = S.mic === 'listening' || S.mic === 'partial';
+    r.className = listening ? 'listening' : S.speaking ? 'speaking' : S.busy ? 'thinking' : online() ? '' : 'offline';
+    $('status').textContent = listening ? 'OUVINDO' : S.mic === 'processing' ? 'ENTENDENDO' : S.speaking ? 'FALANDO' : S.busy ? 'PROCESSANDO' :
       online() ? 'ONLINE' : S.link === 'RECONNECTING' ? 'PROCURANDO O CORE' : S.link === 'OFFLINE' ? 'MODO LOCAL' : '';
     var send = $('send');
     if (S.busy || S.speaking) { send.textContent = 'PARAR'; send.className = 'btn danger'; send.disabled = false; }
@@ -485,6 +494,49 @@
   $('unpair-btn').onclick = function () {
     if (confirm('Desparear este aparelho? O token será revogado no Core.')) { B.unpair(); show('menu', false); }
   };
+  // -- ícones (SVG inline, cor do tema)
+  var ICONS = {
+    prev: '<path d="M6 5v14" /><path d="M19 5L9 12l10 7z" fill="currentColor" />',
+    next: '<path d="M18 5v14" /><path d="M5 5l10 7-10 7z" fill="currentColor" />',
+    playpause: '<path d="M4 5l8 7-8 7z" fill="currentColor" /><path d="M16 5v14M20 5v14" />',
+    voldown: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 9.5a3.5 3.5 0 0 1 0 5" />',
+    volup: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 9.5a3.5 3.5 0 0 1 0 5" /><path d="M18.5 7a7 7 0 0 1 0 10" />',
+    mute: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 9l5 6M21 9l-5 6" />',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16" />',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />'
+  };
+  var ic = document.querySelectorAll('[data-icon]');
+  for (var k = 0; k < ic.length; k++) {
+    ic[k].innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      ICONS[ic[k].getAttribute('data-icon')] + '</svg>';
+  }
+
+  // -- microfone (push-to-talk): toque para falar, toque de novo para enviar já
+  S.mic = 'idle';
+  if (B.micAvailable && !B.micAvailable()) $('mic-btn').style.display = 'none';
+  function setMic(st) {
+    S.mic = st;
+    var on = st === 'listening' || st === 'partial';   // microfone aberto de fato
+    $('mic-btn').className = 'btn icon' + (on || st === 'starting' ? ' on' : '');
+    $('mic-chip').style.display = on ? '' : 'none';   // indicador de microfone ativo
+    render();
+  }
+  $('mic-btn').onclick = function () {
+    if (S.mic === 'listening' || S.mic === 'partial') { B.micFinish(); return; }
+    if (S.mic === 'starting' || S.mic === 'processing') { B.micCancel(); setMic('idle'); return; }
+    $('input').value = ''; setMic('starting'); B.micStart();
+  };
+  handlers.mic = function (d) {
+    switch (d.state) {
+      case 'listening': setMic('listening'); break;
+      case 'partial': setMic('partial'); $('input').value = d.text || ''; break;
+      case 'processing': setMic('processing'); break;
+      case 'final': setMic('idle'); $('input').value = ''; add('user', d.text); B.send(d.text); break;
+      case 'error': setMic('idle'); note(d.message || 'erro no microfone'); break;
+      default: setMic('idle');
+    }
+  };
+
   // -- modo ambiente (anti burn-in) e modo noturno
   var IDLE_MS = 120000, lastTouch = Date.now(), ambient = false;
   function isNight() { var h = new Date().getHours(); return h >= 22 || h < 7; }
@@ -509,7 +561,7 @@
     $('a-inner').style.transform = ambient ? 'translate(' + dx + 'px,' + dy + 'px)' : '';
   }
   setInterval(function () {
-    if (!ambient && !S.busy && !S.speaking && !overlayOpen() && Date.now() - lastTouch > IDLE_MS) setAmbient(true);
+    if (!ambient && !S.busy && !S.speaking && S.mic === 'idle' && !overlayOpen() && Date.now() - lastTouch > IDLE_MS) setAmbient(true);
     if (ambient) {
       shift();
       document.body.classList.toggle('night', isNight());
@@ -517,7 +569,7 @@
     }
   }, 60000);
   setInterval(function () {   // checagem rápida só para entrar no modo ambiente na hora certa
-    if (!ambient && !S.busy && !S.speaking && !overlayOpen() && Date.now() - lastTouch > IDLE_MS) setAmbient(true);
+    if (!ambient && !S.busy && !S.speaking && S.mic === 'idle' && !overlayOpen() && Date.now() - lastTouch > IDLE_MS) setAmbient(true);
   }, 5000);
   ['touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
     document.addEventListener(ev, function (e) {

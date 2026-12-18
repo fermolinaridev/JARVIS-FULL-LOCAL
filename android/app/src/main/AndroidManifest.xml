@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Só rede: fala com o Core pelo túnel USB (127.0.0.1) ou pela LAN. Sem microfone ainda. -->
+    <!-- Rede: fala com o Core pelo túnel USB (127.0.0.1) ou pela LAN. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Microfone só enquanto o botão de falar está ativo (push-to-talk); nada é gravado. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Android 11+: visibilidade do serviço de reconhecimento de voz do sistema -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"

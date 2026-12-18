@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -34,6 +35,7 @@ class MainActivity : Activity() {
     @Volatile private var pageReady = false
     private val pending = ArrayList<String>()
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private lateinit var listener: Listener
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +80,8 @@ class MainActivity : Activity() {
         web.webChromeClient = WebChromeClient() // diálogos confirm() do HUD
 
         controller = JarvisController(applicationContext) { type, data -> deliver(type, data) }
+        listener = Listener(this) { deliver("mic", it) }
+        listener.onFinal = { text -> deliver("mic", JSONObject().put("state", "final").put("text", text)) }
         web.addJavascriptInterface(Bridge(), "JarvisBridge")
         web.loadUrl(ASSET_ROOT + "index.html")
         controller.start()
@@ -96,6 +100,30 @@ class MainActivity : Activity() {
         controller.nudge()
     }
 
+    override fun onPause() {
+        listener.stop() // microfone nunca fica aberto com o app fora da tela
+        super.onPause()
+    }
+
+    private fun startMic() {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            return
+        }
+        controller.stopSpeaking() // não ouvir a própria voz
+        listener.start()
+    }
+
+    @Deprecated("API de permissões da Activity")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_MIC) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startMic()
+        else deliver("mic", JSONObject().put("state", "error").put("message", "sem permissão de microfone"))
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) immersive()
@@ -103,6 +131,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         netCallback?.let { runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
+        listener.stop()
         controller.shutdown()
         web.destroy()
         super.onDestroy()
@@ -164,6 +193,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun unpair() = controller.unpair()
         @JavascriptInterface fun retry() = controller.nudge()
         @JavascriptInterface fun stopRinging() = controller.stopRinging()
+        @JavascriptInterface fun micStart() = runOnUiThread { startMic() }
+        @JavascriptInterface fun micFinish() = runOnUiThread { listener.finish() }
+        @JavascriptInterface fun micCancel() = runOnUiThread { listener.stop() }
+        @JavascriptInterface fun micAvailable(): Boolean = listener.available()
         @JavascriptInterface fun watchTelemetry(on: Boolean) = controller.watchTelemetry(on)
         @JavascriptInterface fun cancelClock(id: String) = controller.cancelClock(id)
         @JavascriptInterface fun localNotes(): String = controller.localNotes().toString()
@@ -183,5 +216,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val ASSET_ROOT = "file:///android_asset/hud/"
+        const val REQ_MIC = 7
     }
 }

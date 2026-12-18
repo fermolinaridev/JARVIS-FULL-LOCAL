@@ -113,7 +113,9 @@ class LinkClient(transports: List<Transport>, val pin: String, @Volatile var tok
     ): HttpResult {
         val body = payload?.toString()?.toByteArray(Charsets.UTF_8)
         for (t in transports) {
-            setState(if (t.name == "usb") LinkState.USB_CONNECTING else LinkState.WIFI_CONNECTING, t.name)
+            // Já conectado por aqui: um pedido demorado (a 1ª síntese leva ~15 s) não é "conectando".
+            val up = transport == t.name && (state == LinkState.USB_CONNECTED || state == LinkState.WIFI_CONNECTED)
+            if (!up) setState(if (t.name == "usb") LinkState.USB_CONNECTING else LinkState.WIFI_CONNECTING, t.name)
             val conn = try {
                 open(t, path, method, timeoutMs, readTimeoutMs, bodyLength = body?.size ?: -1)
             } catch (_: Unreachable) {

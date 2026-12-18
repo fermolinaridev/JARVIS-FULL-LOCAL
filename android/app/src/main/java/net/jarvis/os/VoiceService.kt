@@ -69,7 +69,7 @@ class VoiceService : Service() {
             mic.startRecording()
             check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "microfone ocupado" }
             send(reply, LISTENING, id)
-            heard = if (kind == WAKE) { if (wake(model, mic, mine)) "" else null } else dictate(model, mic, mine, id, reply)
+            heard = if (kind == WAKE) wake(model, mic, mine, id, reply) else dictate(model, mic, mine, id, reply)
         } catch (e: Throwable) {
             Log.w(TAG, "escuta local falhou", e)
             if (mine == run) send(reply, ERROR, id, e.message ?: "falha na escuta local")
@@ -80,37 +80,24 @@ class VoiceService : Service() {
         if (mine == run && heard != null) send(reply, HEARD, id, heard)
     }
 
-    private fun wake(model: org.vosk.Model, mic: AudioRecord, mine: Int): Boolean {
-        val gate = SoundGate()
-        val recent = ArrayDeque<ShortArray>() // começo da palavra, antes de o portão abrir
-        var wasOpen = false
+    private fun wake(model: org.vosk.Model, mic: AudioRecord, mine: Int, id: Int, reply: Messenger?): String? {
         var blocks = 0
-        val debug = Log.isLoggable(TAG, Log.DEBUG) // adb shell setprop log.tag.JarvisVoice DEBUG (só níveis, nunca o texto)
-        WakeDetector(model).use { det ->
+        val debug = Log.isLoggable(TAG, Log.DEBUG) // adb shell setprop log.tag.JarvisVoice DEBUG (níveis e gramática, nunca o pedido)
+        val session = WakeSession(model, onName = { send(reply, NAME, id) }, onPartial = { send(reply, PARTIAL, id, it) })
+        session.use { w ->
+            val buf = ShortArray(CHUNK)
             while (mine == run) {
-                val buf = ShortArray(CHUNK)
                 val n = mic.read(buf, 0, CHUNK)
                 check(n > 0) { "leitura do microfone falhou ($n)" }
-                val open = gate.update(buf, n)
-                if (debug && (open != wasOpen || ++blocks % 10 == 0)) Log.d(TAG, "portão ${if (open) "aberto" else "fechado"}: rms=${gate.rms.toInt()} piso=${gate.floor.toInt()}")
-                if (open) {
-                    if (!wasOpen) while (recent.isNotEmpty()) recent.removeFirst().let { det.feed(it, it.size) }
-                    val hit = det.feed(buf, n)
-                    if (debug && det.last.isNotEmpty()) Log.d(TAG, "gramatica: '${det.last}' -> $hit")
-                    if (hit) return true
-                } else {
-                    if (wasOpen) {
-                        val hit = det.finish()
-                        if (debug) Log.d(TAG, "gramatica fim: '${det.last}' -> $hit")
-                        if (hit) return true
-                    }
-                    recent.addLast(buf.copyOf(n))
-                    if (recent.size > PREROLL) recent.removeFirst()
+                w.feed(buf, n)?.let {
+                    if (debug) Log.d(TAG, "decidido: ${it.split(' ').count { p -> p.isNotEmpty() }} palavras; ${w.trace()}")
+                    return it
                 }
-                wasOpen = open
+                if (debug && ++blocks % 5 == 0)
+                    Log.d(TAG, "portão ${if (w.gate.open) "aberto" else "fechado"}: rms=${w.gate.rms.toInt()} piso=${w.gate.floor.toInt()} gramatica='${w.detector.last}'")
             }
         }
-        return false
+        return null
     }
 
     /** Fala livre em português. Devolve "" se ninguém falou. */
@@ -125,20 +112,18 @@ class VoiceService : Service() {
                 VoskModel.dither(buf, n)
                 blocks++
                 if (rec.acceptWaveForm(buf, n)) {
-                    val t = clean(WakeDetector.text(rec.result))
+                    val t = WakeSession.clean(WakeDetector.text(rec.result))
                     if (t.isNotEmpty()) return t
                 } else if (blocks % 3 == 0) {
-                    val p = clean(WakeDetector.text(rec.partialResult))
+                    val p = WakeSession.clean(WakeDetector.text(rec.partialResult))
                     if (p.isNotEmpty() && p != last) { last = p; send(reply, PARTIAL, id, p) }
                 }
                 if (blocks > MAX_BLOCKS || last.isEmpty() && blocks > SILENCE_BLOCKS)
-                    return clean(WakeDetector.text(rec.finalResult))
+                    return WakeSession.clean(WakeDetector.text(rec.finalResult))
             }
         }
         return null
     }
-
-    private fun clean(t: String) = t.replace("[unk]", " ").replace(Regex("\\s+"), " ").trim()
 
     companion object {
         const val WAKE = 1
@@ -149,10 +134,10 @@ class VoiceService : Service() {
         const val PARTIAL = 12
         const val ERROR = 13
         const val STOPPED = 14
+        const val NAME = 15
         private const val TAG = "JarvisVoice"
         private const val RATE = 16000
         private const val CHUNK = 1600 // 100 ms
-        private const val PREROLL = 5
         private const val SILENCE_BLOCKS = 60 // 6 s sem fala
         private const val MAX_BLOCKS = 150
     }

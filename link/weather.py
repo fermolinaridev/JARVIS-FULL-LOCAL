@@ -54,7 +54,8 @@ UFS = {
 }
 # Nomes falados que a busca não resolve sozinha.
 ALIASES = {"nova york": "New York", "nova iorque": "New York", "rio": "Rio de Janeiro", "sampa": "São Paulo",
-           "bh": "Belo Horizonte", "floripa": "Florianópolis", "poa": "Porto Alegre"}
+           "bh": "Belo Horizonte", "floripa": "Florianópolis", "poa": "Porto Alegre",
+           "campina": "Campinas"}  # o reconhecedor de voz come o "s"; Campina Grande tem nome próprio
 WEEKDAYS = ("segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo")
 
 

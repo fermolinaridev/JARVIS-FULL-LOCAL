@@ -1686,7 +1686,7 @@
       case 'partial': setMic('partial'); $('input').value = d.text || ''; break;
       case 'processing': setMic('processing'); break;
       case 'final': setMic('idle'); $('input').value = ''; add('user', d.text); S.lastActivity = Date.now(); B.send(d.text); break;
-      case 'error': setMic('idle'); note(d.message || 'erro no microfone'); break;
+      case 'error': setMic('idle'); $('input').value = ''; note(d.message || 'erro no microfone'); break;
       default: setMic('idle');
     }
   };

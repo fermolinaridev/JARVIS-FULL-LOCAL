@@ -51,7 +51,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
   transcrita no A20 (2026-12-18). Sem o pacote PT-BR offline (caso do A20, erro 13) o app repete online: precisa de internet e o áudio vai para o Google
 - [x] Reconhecimento de voz local (Vosk): reserva quando não há internet, ou fixo pelo menu (`WAKE_WORD.md`). Queda de rede real não testada
 - [x] Palavra de ativação "JARVIS" no aparelho (`WAKE_WORD.md`); falta validar com voz humana no dia a dia
-- [ ] Nome e pedido na mesma frase ("Jarvis, que horas são?")
+- [x] Nome e pedido na mesma frase ("Jarvis, que horas são?"), transcrito no aparelho
 - [x] Modo ambiente anti burn-in (preto puro, deslocamento, brilho baixo) e modo noturno (22h–7h)
 - [x] Funções offline: timers, alarmes (som de alarme do aparelho), notas e hora; fallback local quando o Core cai
 - [x] Biblioteca de voz offline: frases fixas sintetizadas pelo Core e guardadas no aparelho

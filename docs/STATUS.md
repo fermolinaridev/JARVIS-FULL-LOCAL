@@ -77,5 +77,4 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 
 ## Próximo passo
 
-Itens 1–7 acima (cada um destrava uma parte já pronta), depois: nome e pedido na mesma frase,
-QR no app, armazenamento em SQLite, APK assinado de release.
+Itens 1–7 acima (cada um destrava uma parte já pronta), depois: QR no app, armazenamento em SQLite, APK assinado de release.

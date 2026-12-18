@@ -23,6 +23,7 @@ class WakeEvalReceiver : BroadcastReceiver() {
             return
         }
         intent.getStringExtra("play")?.let { name -> // toca no alto-falante para o microfone real ouvir
+            if (!File(app.filesDir, "wake_eval/" + File(name).name).isFile) { Log.w("WakeEval", "sem $name"); return }
             android.media.MediaPlayer().apply {
                 setDataSource(File(app.filesDir, "wake_eval/" + File(name).name).absolutePath)
                 setOnCompletionListener { it.release() }
@@ -51,34 +52,29 @@ class WakeEvalReceiver : BroadcastReceiver() {
 
     /** Mesmo caminho do app: portão de som + WakeDetector. */
     private fun wake(model: org.vosk.Model, g: Int, f: File, out: java.io.PrintWriter) {
-        val raw = f.readBytes().let { it.copyOfRange(44, it.size) } + ByteArray(32000)
+        val raw = f.readBytes().let { it.copyOfRange(44, it.size) } + ByteArray(48000)
         val pcm = ShortArray(raw.size / 2)
         java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
-        val gate = SoundGate()
-        var at = -1
         val t = System.nanoTime()
-        WakeDetector(model).use { d ->
-            var i = 0
-            val recent = ArrayDeque<ShortArray>()
-            var was = false
-            while (i + 1600 <= pcm.size) {
-                val b = pcm.copyOfRange(i, i + 1600)
-                val open = gate.update(b, 1600)
-                if (open) {
-                    if (!was) while (recent.isNotEmpty()) d.feed(recent.removeFirst(), 1600)
-                    if (d.feed(b, 1600)) { at = i / 16; break }
-                } else { if (was && d.finish()) { at = i / 16; break }; recent.addLast(b); if (recent.size > 5) recent.removeFirst() }
-                was = open
+        var got: String? = null
+        var named = -1
+        val trace = LinkedHashSet<String>()
+        var i = 0
+        WakeSession(model, onName = { named = i / 16 }).use { w ->
+            while (i + 1600 <= pcm.size && got == null) {
+                got = w.feed(pcm.copyOfRange(i, i + 1600), 1600)
+                if (named < 0) trace += w.detector.last
                 i += 1600
             }
         }
-        synchronized(out) { out.println("$g\t${f.name}\t${pcm.size / 16}\t${(System.nanoTime() - t) / 1_000_000}\tF:${if (at >= 0) "SIM" else "nao"}"); out.flush() }
+        val r = got?.let { if (it.isEmpty()) "SIM" else "SIM: ${net.jarvis.os.local.LocalSpeech.fix(it)}" } ?: "nao"
+        synchronized(out) { out.println("$g\t${f.name}\t${pcm.size / 16}\t${(System.nanoTime() - t) / 1_000_000}\tF:$r|p:nome=$named fim=${i / 16} ${trace.joinToString(">")}"); out.flush() }
     }
 
     private fun run(model: org.vosk.Model, g: Int, grammar: String, f: File, out: java.io.PrintWriter) {
         if (grammar == "wake") { wake(model, g, f, out); return }
         val rec = if (grammar == "-") Recognizer(model, 16000f) else Recognizer(model, 16000f, grammar)
-        val raw = f.readBytes().let { it.copyOfRange(44, it.size) } + ByteArray(32000)
+        val raw = f.readBytes().let { it.copyOfRange(44, it.size) } + ByteArray(48000)
         val pcm = ShortArray(raw.size / 2)
         java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
         val seen = LinkedHashSet<String>()

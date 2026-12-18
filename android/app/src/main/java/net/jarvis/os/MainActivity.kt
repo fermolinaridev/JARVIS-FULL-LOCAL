@@ -24,6 +24,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import net.jarvis.os.local.LocalSpeech
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
@@ -191,7 +192,7 @@ class MainActivity : Activity() {
                 VoiceService.ERROR -> onMic(JSONObject().put("state", "error").put("message", text))
                 VoiceService.HEARD ->
                     if (text.isEmpty()) onMic(JSONObject().put("state", "error").put("message", "não entendi, senhor"))
-                    else { onMic(JSONObject().put("state", "idle")); deliver("mic", JSONObject().put("state", "final").put("text", text)) }
+                    else { onMic(JSONObject().put("state", "idle")); deliver("mic", JSONObject().put("state", "final").put("text", LocalSpeech.fix(text))) }
             }
         }
     }
@@ -210,11 +211,17 @@ class MainActivity : Activity() {
         voice.start(VoiceService.WAKE) { what, text ->
             when (what) {
                 VoiceService.LISTENING -> deliver("wake", JSONObject().put("state", "on"))
-                VoiceService.HEARD -> {
+                VoiceService.NAME -> { // o microfone segue aberto: o pedido pode vir na mesma frase
+                    micBusy = true
                     deliver("wake", JSONObject().put("state", "heard"))
-                    web.postDelayed({ startMic() }, 50)
+                    deliver("mic", JSONObject().put("state", "listening"))
                 }
+                VoiceService.PARTIAL -> deliver("mic", JSONObject().put("state", "partial").put("text", text))
+                VoiceService.HEARD ->
+                    if (text.isEmpty()) startMic() // só o nome: agora ouve o pedido
+                    else { onMic(JSONObject().put("state", "idle")); deliver("mic", JSONObject().put("state", "final").put("text", LocalSpeech.fix(text))) }
                 VoiceService.ERROR -> {
+                    if (micBusy) onMic(JSONObject().put("state", "error").put("message", text))
                     deliver("wake", JSONObject().put("state", "error").put("message", text))
                     retryWake = true // microfone ocupado ou processo reiniciado: tenta de novo mais tarde
                     web.postDelayed({ retryWake = false; syncWake() }, voice.backoffMs())
@@ -438,7 +445,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun micCancel() = runOnUiThread {
             micBusy = false
             listener.stop()
-            if (voice.activeKind == VoiceService.DICTATE) voice.stop { syncWake() } else syncWake()
+            if (voice.activeKind != null) voice.stop { syncWake() } else syncWake()
         }
         @JavascriptInterface fun micAvailable(): Boolean = listener.available() || voice.available
         @JavascriptInterface fun localVoiceAvailable(): Boolean = voice.available

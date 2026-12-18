@@ -244,10 +244,10 @@ class MainActivity : Activity() {
         override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?,
                                 result: android.webkit.JsPromptResult): Boolean {
             val input = android.widget.EditText(this@MainActivity)
+            input.setSingleLine()  // antes do inputType: depois, ele troca a máscara e o PIN aparece
             val isPin = message?.contains("PIN") == true
             if (isPin) input.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             else input.setText(defaultValue ?: "")
-            input.setSingleLine()
             val box = android.widget.FrameLayout(this@MainActivity).apply { setPadding(56, 8, 56, 0); addView(input) }
             val dlg = builder().setMessage(message).setView(box)
                 .setPositiveButton("OK") { _, _ -> result.confirm(input.text.toString()) }

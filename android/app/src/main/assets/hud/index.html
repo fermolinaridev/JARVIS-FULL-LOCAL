@@ -1427,39 +1427,40 @@
     $('owner-btn').style.display = k.device_owner ? '' : 'none';
     $('menu-info').setAttribute('data-ver', 'app ' + (k.version || '?'));
   }
+  // alert, e não note(): a conversa fica escondida atrás do menu
   function askPin(why) {
     var k = kst();
-    if (k.blocked_s > 0) { note('PIN bloqueado por ' + k.blocked_s + ' s'); return null; }
+    if (k.blocked_s > 0) { alert('PIN bloqueado por ' + k.blocked_s + ' s'); return null; }
     var p = prompt('PIN do JARVIS para ' + why + ':', '');
     return p == null ? null : p.trim();
   }
   function admin(why, then) {
     if (!kst().wanted) { then(); return; }
     var p = askPin(why); if (p == null) return;
-    if (B.adminUnlock(p)) then(); else note('PIN incorreto');
+    if (B.adminUnlock(p)) then(); else alert('PIN incorreto');
   }
   $('kiosk-btn').onclick = function () {
     var k = kst();
     if (k.wanted) {
       var p = askPin('sair do modo quiosque'); if (p == null) return;
-      if (B.kioskExit(p)) note('Modo quiosque desligado'); else note('PIN incorreto');
+      if (B.kioskExit(p)) alert('Modo quiosque desligado'); else alert('PIN incorreto');
     } else {
       if (!k.has_pin) {
         var a = prompt('Crie um PIN de 4 a 8 números. Ele protege a saída do quiosque e as configurações:', '');
         if (a == null) return;
-        if (prompt('Repita o PIN:', '') !== a || !B.kioskSetPin('', a.trim())) { note('PIN não criado (4 a 8 números, iguais)'); return; }
+        if (prompt('Repita o PIN:', '') !== a || !B.kioskSetPin('', a.trim())) { alert('PIN não criado (4 a 8 números, iguais)'); return; }
       }
       if (!confirm(k.device_owner ? 'Travar o aparelho no JARVIS? Saída só pelo PIN (o botão de energia continua funcionando).'
         : 'Fixar o JARVIS na tela? O Android vai pedir confirmação. Sem Device Owner, a fixação pode ser desfeita pelo próprio Android (docs/KIOSK.md).')) return;
       show('menu', false);
-      if (!B.kioskEnter()) note('Não foi possível ligar o quiosque');
+      if (!B.kioskEnter()) alert('Não foi possível ligar o quiosque');
     }
     kioskLabel();
   };
   $('owner-btn').onclick = function () {
     var p = askPin('remover o Device Owner'); if (p == null) return;
     if (!confirm('Sair do quiosque e devolver o controle do aparelho ao Android?')) return;
-    note(B.kioskRelease(p) ? 'Device Owner removido' : 'PIN incorreto ou não foi possível');
+    alert(B.kioskRelease(p) ? 'Device Owner removido' : 'PIN incorreto ou não foi possível');
     kioskLabel();
   };
   $('auto-btn').onclick = function () { B.setAutostart(!kst().autostart); kioskLabel(); };

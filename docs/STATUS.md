@@ -44,8 +44,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 1. **Clima:** cidade/coordenadas (`JARVIS_WEATHER_LAT`/`JARVIS_WEATHER_LON`).
 2. **Sensores:** FPS e temperatura/clock/potência da CPU funcionando no A20 (2026-12-18). Falta rodar o atalho
    "JARVIS - liberar sensores" mais uma vez para ligar a **senha do LHM** (`TELEMETRY.md`), e de novo após
-   cada reinício do PC. Falta também testar o FPS com um jogo real e instalar no A20 o APK com o ajuste do
-   cabeçalho DISCOS.
+   cada reinício do PC. Falta também testar o FPS com um jogo real.
 3. **Hooks do Claude Code/Codex** nas suas configs (`DEV_CENTER.md` tem o trecho pronto).
 4. **Wake-on-LAN:** BIOS (Power On by PCI-E, ErP desligado) e driver Realtek; hoje o Windows não tem nenhum
    dispositivo armado para acordar (`WAKE_ON_LAN.md`).
@@ -56,10 +55,9 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 
 ## Limitações conhecidas
 
-- Diálogos nativos do HUD (título J.A.R.V.I.S., PIN oculto) compilados e instalados, mas não vistos no aparelho
-  (a tela do A20 bloqueou com o PIN do Android). O PIN de teste do quiosque foi apagado; o app está fechado e
-  abre ao desbloquear (tela inicial) ou pelo ícone.
-- FPS real não medido (sem PresentMon); impacto em FPS com protocolo pronto, não executado.
+- Diálogos nativos do HUD conferidos no A20 (2026-12-18): PIN oculto e avisos visíveis sobre o menu. Não há PIN de
+  quiosque gravado no aparelho.
+- FPS conferido com uma janela animada, não com um jogo; impacto em FPS com protocolo pronto, não executado.
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
 - APK de debug.

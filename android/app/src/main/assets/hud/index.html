@@ -202,6 +202,8 @@
     <button id="pc-btn" class="btn menu-item">PAINEL DO PC</button>
     <button id="notes-btn" class="btn menu-item">NOTAS DO APARELHO</button>
     <button id="retry-btn" class="btn menu-item">RECONECTAR</button>
+    <button id="home-btn" class="btn menu-item">USAR COMO TELA INICIAL</button>
+    <button id="settings-btn" class="btn menu-item">CONFIGURAÇÕES DO ANDROID</button>
     <button id="unpair-btn" class="btn danger menu-item">DESPAREAR ESTE APARELHO</button>
     <button id="menu-close" class="btn menu-item">FECHAR</button>
   </div>
@@ -314,7 +316,11 @@
     $('menu-info').textContent = S.info.device
       ? (S.info.device + ' · Core ' + (S.info.core || '') + ' · ' + (S.info.model || 'LLM ?') +
          (S.info.tts_ok ? ' · voz OK' : ' · voz indisponível'))
+      : S.paired && S.core ? 'Pareado com o Core ' + S.core + ' · PC fora do ar'
       : 'Não pareado';
+    try {
+      $('home-btn').textContent = B.isDefaultHome() ? 'TELA INICIAL: JARVIS (TROCAR)' : 'USAR COMO TELA INICIAL';
+    } catch (e) {}
     try {
       var v = JSON.parse(B.voiceLibrary());
       $('menu-info').textContent += ' · voz offline ' + v.have + '/' + v.total;
@@ -329,6 +335,7 @@
       if (d.state === 'AUTH_REQUIRED') { S.busy = false; show('pair', true); }
       render();
     },
+    identity: function (d) { S.core = d.core; S.paired = true; render(); },
     state: function (d) { S.info = d; S.busy = !!d.busy; S.paired = true; render(); },
     needs_pairing: function () { S.paired = false; S.info = {}; S.link = 'DISCONNECTED'; show('menu', false); show('pair', true); render(); },
     pair_confirm: function (d) {
@@ -494,6 +501,8 @@
   $('notes-btn').onclick = function () { show('menu', false); drawNotes(); show('notes', true); };
   $('notes-close').onclick = function () { show('notes', false); };
   $('ring-stop').onclick = function () { B.stopRinging(); show('ring', false); };
+  $('home-btn').onclick = function () { show('menu', false); B.openHomeSettings(); };
+  $('settings-btn').onclick = function () { show('menu', false); B.openAndroidSettings(); };
   $('retry-btn').onclick = function () { B.retry(); show('menu', false); };
   $('unpair-btn').onclick = function () {
     if (confirm('Desparear este aparelho? O token será revogado no Core.')) { B.unpair(); show('menu', false); }

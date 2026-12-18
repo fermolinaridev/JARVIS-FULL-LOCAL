@@ -10,7 +10,8 @@ e funciona offline (relógio, timers, alarmes, notas, hora e frases faladas). Fa
 1. No PC: `start.bat` (já liga `JARVIS_LINK=usb`). O celular no cabo, com depuração USB.
 2. No A20: app **J.A.R.V.I.S.** Já pareado; se pedir, botão **LINK** no HUD do PC → digitar o código → conferir o fingerprint.
 3. Falar: botão do microfone (na 1ª vez o Android pede a permissão; escolha "Durante o uso do app").
-4. Painel do PC: tocar no reator. Menu (☰): voz liga/desliga, notas do aparelho, reconectar, desparear.
+4. Painel do PC: tocar no reator. Menu (☰): voz, notas do aparelho, reconectar, **usar como tela inicial**
+   (opcional: o Home passa a abrir o JARVIS; desfaz pelo mesmo botão), Configurações do Android, desparear.
 5. Offline: "timer de 10 minutos", "alarme às 7", "anota: …", "minhas notas", "que horas são".
 
 ## Feito

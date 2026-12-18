@@ -35,6 +35,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Opcional: pode ser escolhido como tela inicial (modo terminal dedicado).
+                 Nada muda até o usuário escolher; o menu tem a saída para as Configurações. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Link de pareamento do HUD (QR ou adb). Sempre pede confirmação do fingerprint. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

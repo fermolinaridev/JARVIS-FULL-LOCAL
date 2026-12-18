@@ -192,6 +192,22 @@ class MainActivity : Activity() {
         @JavascriptInterface fun confirmPairing(accept: Boolean) = controller.confirmPairing(accept)
         @JavascriptInterface fun unpair() = controller.unpair()
         @JavascriptInterface fun retry() = controller.nudge()
+
+        /** Saída administrativa: Configurações do Android (trocar a tela inicial, Wi-Fi, etc.). */
+        @JavascriptInterface fun openAndroidSettings() = runOnUiThread {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+
+        /** Tela de escolha da tela inicial padrão (o usuário decide). */
+        @JavascriptInterface fun openHomeSettings() = runOnUiThread {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .onFailure { openAndroidSettings() }
+        }
+
+        @JavascriptInterface fun isDefaultHome(): Boolean {
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            return packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
+        }
         @JavascriptInterface fun stopRinging() = controller.stopRinging()
         @JavascriptInterface fun micStart() = runOnUiThread { startMic() }
         @JavascriptInterface fun micFinish() = runOnUiThread { listener.finish() }

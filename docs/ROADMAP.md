@@ -16,7 +16,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 | 8 — Media Center | Pendente |
 | 9 — Night Mode, autonomia, Wake-on-LAN | Pendente |
 | 10 — Widgets, templates, editor visual | Pendente |
-| 11 — Launcher, quiosque, Device Owner | Pendente |
+| 11 — Launcher, quiosque, Device Owner | **Iniciado**: o app pode ser escolhido como tela inicial (opcional, saída pelo menu) |
 | 12 — Pesquisa, benchmarks, Kaggle | Pendente |
 
 ## Fase 2 — JARVIS Link

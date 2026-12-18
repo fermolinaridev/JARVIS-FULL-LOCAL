@@ -85,6 +85,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     private fun connect(p: Pairing) {
         events?.stop()
         pairing = p
+        emit("identity", JSONObject().put("core", PinnedTls.shortFingerprint(p.pin)))
         val c = LinkClient(p.transports(), p.pin, p.token)
         c.onStateChanged = { s, t -> emitLink(s, t) }
         client = c

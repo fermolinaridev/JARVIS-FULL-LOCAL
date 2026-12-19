@@ -41,8 +41,13 @@ class LocalClock(
         return add(ClockEntry(newId(), "alarm", cal.timeInMillis, "", 0))
     }
 
-    fun cancel(kind: String? = null, id: String? = null): Int {
-        val gone = list().filter { (kind == null || it.kind == kind) && (id == null || it.id == id) }
+    /** Lembrete = alarme com texto. */
+    fun remind(at: Long, label: String): ClockEntry = add(ClockEntry(newId(), "alarm", at, label.ifEmpty { "lembrete" }, 0))
+
+    fun cancel(kind: String? = null, id: String? = null, reminder: Boolean? = null): Int {
+        val gone = list().filter {
+            (kind == null || it.kind == kind) && (id == null || it.id == id) && (reminder == null || it.label.isNotEmpty() == reminder)
+        }
         if (gone.isNotEmpty()) {
             store.removeClock(gone.map { it.id })
             AlarmBell.schedule(app)

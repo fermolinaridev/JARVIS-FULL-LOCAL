@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -66,7 +67,45 @@ class AgentStateTest(unittest.TestCase):
         self.assertTrue(repos[0]["commits"])
 
 
+class QuotaTest(unittest.TestCase):
+    def test_only_valid_numbers_and_renewed_window_drops(self):
+        dc = DevCenter(None, publish=lambda *a: None, log=lambda m: None)
+        now = time.time()
+        base = {"tool": "claude-code", "session_id": "s", "event": "StatusLine"}
+        dc.hook({**base, "usage": {"five_hour": {"used_percentage": 42.5, "resets_at": now + 60},
+                                   "seven_day": {"used_percentage": 10, "resets_at": now - 1},
+                                   "context_percent": 30, "cost_usd": "x"}})
+        q = dc.quota_snapshot()
+        self.assertEqual([(w["name"], w["used_percent"]) for w in q["windows"]], [("five_hour", 42.5)])
+        self.assertEqual(dc.agent_list()[0]["context_percent"], 30)
+        self.assertNotIn("cost_usd", dc.agent_list()[0])
+        dc2 = DevCenter(None, publish=lambda *a: None, log=lambda m: None)
+        dc2.hook({**base, "usage": {"five_hour": {"used_percentage": 999}, "seven_day": "lixo"}})
+        self.assertIsNone(dc2.quota_snapshot())
+
+
 class HookRouteTest(LinkTestBase):
+    def test_statusline_script(self):
+        c = self.paired()
+        raw = {"session_id": "abc", "cwd": "C:\\x\\proj", "model": {"display_name": "Opus"},
+               "transcript_path": "C:\\segredo.jsonl", "context_window": {"used_percentage": 12},
+               "rate_limits": {"five_hour": {"used_percentage": 55, "resets_at": time.time() + 900}}}
+        env = {**os.environ, "JARVIS_LINK_DATA": self.tmp.name, "JARVIS_LINK_USB_PORT": str(self.usb_port),
+               "PYTHONIOENCODING": "utf-8"}
+        p = subprocess.run([sys.executable, str(ROOT / "scripts" / "jarvis_dev_hook.py"), "statusline"],
+                           input=json.dumps(raw), text=True, capture_output=True, env=env, timeout=10, check=True)
+        self.assertEqual(p.stdout.strip(), "Opus | contexto 12% | 5h 55%")
+        snap = c.request("GET", "/api/v1/dev")[1]
+        self.assertEqual(snap["quotas"]["windows"][0]["used_percent"], 55)
+        self.assertNotIn("segredo", json.dumps(snap))
+
+    def test_lan_addresses_and_qr(self):
+        c = self.paired()
+        lan = c.request("GET", "/api/v1/state")[1]["lan"]
+        self.assertEqual(lan["port"], self.lan_port)
+        self.assertIsInstance(lan["hosts"], list)
+        self.assertTrue(self.svc.start_pairing()["qr_svg"].startswith("<svg"))
+
     def test_hook_needs_local_key(self):
         st, _ = self.raw("POST", "/api/v1/dev/hook", body=b'{"tool":"codex","session_id":"a"}',
                          headers={"Content-Type": "application/json"})

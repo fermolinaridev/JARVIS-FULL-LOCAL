@@ -94,6 +94,10 @@ class MainActivity : Activity() {
             if (type == "speaking") runOnUiThread { speaking = data.optBoolean("on"); syncWake() }
         }
         controller.hasAudioPermission = { audioGranted() }
+        controller.requestNotifications = {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), REQ_NOTIFY) }
+        }
         controller.broadcastsProvider = { localBroadcasts() }
         controller.requestAudioPermission = { after -> runOnUiThread { pendingAudio = after; requestPermissions(arrayOf(audioPermission()), REQ_AUDIO) } }
         voice = VoiceClient(applicationContext)
@@ -482,6 +486,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun music(op: String) {
             if (op in setOf("play", "pause", "resume", "toggle", "next", "prev", "stop")) controller.music(op)
         }
+        @JavascriptInterface fun playFolder(name: String) = controller.music("folder", name.take(80))
+        @JavascriptInterface fun setLanHost(ip: String): Boolean = controller.setLanHost(ip)
+        @JavascriptInterface fun lanHosts(): String = controller.lanHosts()
         @JavascriptInterface fun playTrack(id: String) { id.toLongOrNull()?.let { controller.playTrack(it) } }
         @JavascriptInterface fun playerLibrary(query: String): String = controller.playerLibrary(query).toString()
         @JavascriptInterface fun playerState(): String = controller.player.state().toString()
@@ -521,5 +528,6 @@ class MainActivity : Activity() {
         const val REQ_MIC = 7
         const val REQ_AUDIO = 8
         const val REQ_WAKE = 9
+        const val REQ_NOTIFY = 10
     }
 }

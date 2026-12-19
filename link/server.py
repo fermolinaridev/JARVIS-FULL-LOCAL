@@ -38,6 +38,8 @@ from .game import GameManager
 from .media import MediaSessions
 from .layouts import LayoutStore
 from .modes import ModeManager
+from .hardware import use_source
+from .qr import svg as qr_svg
 from .sysmon import SystemSampler
 from .weather import WeatherService, use_shared
 from .store import AuditLog, Device, DeviceStore, Pairing, TokenBucket, ensure_certificate, restrict_dir
@@ -707,6 +709,7 @@ class LinkService:
         self.modes = ModeManager(core, data_dir=self.data_dir, on_change=self._mode_changed, log=self.log)
         self.game = GameManager(self.modes, publish=self.publish_all, data_dir=self.data_dir, log=self.log)
         self.dev = DevCenter(self.data_dir, publish=self.publish_all, log=self.log)
+        use_source(lambda: self.telemetry(detail=True), self.game.status)
         self.media = MediaSessions()  # ponte GSMTC: só sobe quando alguém pede
         self.layouts = LayoutStore(self.data_dir, action_check=_action_check,
                                    on_change=lambda l: self.publish_all("layout.changed", {"revision": l["revision"]}))
@@ -820,9 +823,10 @@ class LinkService:
                   "usb": str(self.servers.get("usb", {}).get("port", self.usb_port))}
         if hosts:
             params.update(lan=str(self.servers["lan"]["port"]), hosts=",".join(hosts))
+        uri = "jarvis-link://pair?" + urlencode(params)
         self.audit.write("pairing_opened", scopes=info["scopes"])
         return {**info, "fingerprint": self.fingerprint, "hosts": hosts,
-                "uri": "jarvis-link://pair?" + urlencode(params)}
+                "uri": uri, "qr_svg": qr_svg(uri)}
 
     def status(self) -> dict[str, Any]:
         out: dict[str, Any] = {"enabled": self.enabled, "mode": self.mode, "api": API_VERSION}
@@ -865,7 +869,13 @@ class LinkService:
             "llm": {"ok": ok, "model": self.core.model, "detail": detail},
             "tts": {k: tts.get(k) for k in ("loaded", "device", "device_requested", "error") if k in tts},
             "mode": self.modes.mode,
+            # Caminho reserva: o aparelho já pareado aprende os endereços do Wi-Fi pelo cabo.
+            "lan": self.lan_info(),
         }
+
+    def lan_info(self) -> dict[str, Any] | None:
+        e = self.servers.get("lan") or {}
+        return {"port": e["port"], "hosts": lan_addresses()} if e.get("listening") else None
 
     def telemetry(self, processes: bool = False, detail: bool = False) -> dict[str, Any]:
         with self._tele_lock:  # um coletor para todos os consumidores, no máximo 1x/s

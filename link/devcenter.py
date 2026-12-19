@@ -77,6 +77,23 @@ def parse_status_header(line: str) -> dict[str, Any]:
     return out
 
 
+def _num(v: Any, top: float) -> float | None:
+    ok = isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= top
+    return round(float(v), 2) if ok else None
+
+
+def clean_usage(raw: dict[str, Any]) -> dict[str, Any]:
+    """Só números dentro de faixas plausíveis; o resto é descartado."""
+    windows = []
+    for name in ("five_hour", "seven_day"):
+        w = raw.get(name)
+        used = _num(w.get("used_percentage"), 100) if isinstance(w, dict) else None
+        if used is not None:
+            windows.append({"name": name, "used_percent": used, "resets_at": _num(w.get("resets_at"), 1e11)})
+    return {"windows": windows, "context_percent": _num(raw.get("context_percent"), 100),
+            "cost_usd": _num(raw.get("cost_usd"), 1e6)}
+
+
 class DevCenter:
     def __init__(self, data_dir: Path | None, publish: Callable[[str, dict[str, Any]], None],
                  runner: Runner = _run, log: Callable[[str], None] = print) -> None:
@@ -94,6 +111,7 @@ class DevCenter:
         self._ci_busy = False
         self.agents: dict[str, dict[str, Any]] = {}
         self.hook_key = ""
+        self.quotas: dict[str, Any] | None = None
 
     # -- chave do hook (arquivo local, só o usuário lê)
     def ensure_hook_key(self) -> str:
@@ -220,6 +238,11 @@ class DevCenter:
             a.update(state=state, last_event=event, notification_type=ntype or None, updated=now)
             if event == "SessionStart" and payload.get("source") in ("startup", "clear"):
                 a["started"] = now
+            if isinstance(payload.get("usage"), dict):
+                usage = clean_usage(payload["usage"])
+                a.update({k: usage[k] for k in ("context_percent", "cost_usd") if usage[k] is not None})
+                if usage["windows"]:
+                    self.quotas = {"tool": tool, "updated": now, "windows": usage["windows"]}
             self.agents[sid] = a
             for k in [k for k, v in self.agents.items() if now - v["updated"] > AGENT_TTL_S or v["state"] == "ended"
                       and now - v["updated"] > 300]:
@@ -229,6 +252,15 @@ class DevCenter:
         if attention:
             self.publish("dev.attention", {"agent": snap, "reason": attention})
         return snap
+
+    def quota_snapshot(self) -> dict[str, Any] | None:
+        """Janela que já renovou sai da lista: o número antigo deixou de valer."""
+        with self._lock:
+            q = self.quotas
+        if not q:
+            return None
+        live = [w for w in q["windows"] if not w["resets_at"] or w["resets_at"] > time.time()]
+        return {**q, "windows": live} if live else None
 
     def agent_list(self) -> list[dict[str, Any]]:
         now = time.time()
@@ -251,6 +283,6 @@ class DevCenter:
             "ok": True, "repos": repos, "agents": self.agent_list(),
             "sources": {"git": bool(self.git), "gh": bool(self.gh),
                         "hooks": "configure scripts/jarvis_dev_hook.py (docs/DEV_CENTER.md)"},
-            # Cotas, tokens e renovação não têm interface pública local: ficam nulos.
-            "quotas": None,
+            # Só o que o Claude Code entrega à linha de status (oficial). Codex: sem interface local.
+            "quotas": self.quota_snapshot(),
         }

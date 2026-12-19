@@ -522,6 +522,7 @@ async function startPairing() {
   $('link-pairing').hidden = false;
   $('link-code').textContent = data.code.replace(/(\d{4})(\d{4})/, '$1 $2');
   $('link-uri').textContent = data.uri;
+  $('link-qr').src = 'data:image/svg+xml,' + encodeURIComponent(data.qr_svg);
   $('link-fp').textContent = data.fingerprint.slice(0, 16).replace(/(..)/g, '$1:').slice(0, -1);
   const deadline = Date.now() + data.expires_in * 1000;
   clearInterval(linkTimer);

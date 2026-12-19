@@ -6,6 +6,9 @@ import java.text.Normalizer
 sealed class LocalCommand {
     data class StartTimer(val seconds: Int, val label: String) : LocalCommand()
     data class SetAlarm(val hour: Int, val minute: Int) : LocalCommand()
+    /** Lembrete com horário: toca como alarme e mostra o texto. */
+    data class Remind(val label: String, val at: Reminder.At) : LocalCommand()
+    object CancelReminders : LocalCommand()
     object CancelTimers : LocalCommand()
     object CancelAlarms : LocalCommand()
     object StopRinging : LocalCommand()
@@ -15,7 +18,7 @@ sealed class LocalCommand {
     object TellTime : LocalCommand()
     /** Modo operacional do Core (normal, standby, developer, gaming, research). */
     data class SetMode(val mode: String) : LocalCommand()
-    /** Player local do aparelho: op = play (query opcional), pause, resume, next, prev, stop. */
+    /** Player local do aparelho: op = play (query opcional), folder (playlist = pasta), pause, resume, next, prev, stop. */
     data class Music(val op: String, val query: String = "") : LocalCommand()
     /** Wake-on-LAN: ligar o computador pelo Wi-Fi (funciona com o PC desligado). */
     object WakePc : LocalCommand()
@@ -73,6 +76,9 @@ object LocalCommands {
         if (Regex("\\b(spotify|youtube|deezer|pc|computador)\\b").containsMatchIn(t)) return null
         if (Regex("^$PLAY( uma| umas| as| a| o| um| 1)? (musicas?|som|playlist)( $HERE)?$").matches(t))
             return LocalCommand.Music("play")
+        Regex("^$PLAY( a| minha| a minha)? (playlist|pasta)( de| do| da)? (.+?)( $HERE)?$").find(t)?.let {
+            return LocalCommand.Music("folder", it.groupValues[5].trim())
+        }
         Regex("^$PLAY (as )?musicas? (de|do|da|dos|das) (.+?)( $HERE)?$").find(t)?.let {
             return LocalCommand.Music("play", it.groupValues[4].trim())
         }
@@ -117,6 +123,7 @@ object LocalCommands {
         if (t.isEmpty() || t.length > 200) return null
 
         parseMusic(t)?.let { return it }
+        Reminder.parse(raw)?.let { return it }
 
         if (Regex("^(ligar?|liga|ligue|acordar?|acorda|acorde|iniciar?|inicia|inicie|despertar?)( o| meu| o meu)? (computador|pc|desktop)$").matches(t))
             return LocalCommand.WakePc
@@ -138,6 +145,8 @@ object LocalCommands {
             return LocalCommand.CancelTimers
         if (Regex("^(cancelar?|apagar?|remover?|desligar?)( (o|os|todos os|meu|meus))? (alarmes?|despertador(es)?)$").matches(t))
             return LocalCommand.CancelAlarms
+        if (Regex("^(cancela|cancelar|cancele|apaga|apagar|apague|remove|remover)( (o|os|todos os|meu|meus))? lembretes?$").matches(t))
+            return LocalCommand.CancelReminders
         if (Regex("^(quais|listar?|mostrar?|ver)( (os|meus))? (timers?|alarmes?|temporizadores?)( ativos)?$").matches(t))
             return LocalCommand.ListTimers
 

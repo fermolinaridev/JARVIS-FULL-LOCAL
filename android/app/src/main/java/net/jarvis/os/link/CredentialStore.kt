@@ -26,6 +26,13 @@ data class Pairing(
     }
 }
 
+/** Endereços do Wi-Fi que o Core informou (ou digitados). Só IPv4 privado, fora o próprio aparelho; null = nada a mudar. */
+fun Pairing.learnLan(port: Int, hosts: List<String>): Pairing? {
+    val ok = hosts.filter { PairingUri.isPrivateIpv4(it) && !it.startsWith("127.") }.distinct().take(8)
+    if (port !in 1..65535 || ok.isEmpty() || port == lanPort && ok == lanHosts) return null
+    return copy(lanPort = port, lanHosts = ok)
+}
+
 /**
  * SharedPreferences privadas do app + token cifrado com AES-GCM cuja chave fica no
  * Android Keystore (não exportável). Backup do app está desligado no manifesto.

@@ -8,12 +8,12 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 | 0 — Voz (antiga fase 1) | **Concluída** para o JARVIS OS: XTTS-v2 em CPU por padrão, preservado. Pendências de voz abaixo não bloqueiam |
 | 1 — Auditoria e referência | **Concluída**: `PROJECT_AUDIT.md`, `PHONEBOX_RESEARCH.md`, `ARCHITECTURE.md`, `API_CONTRACT.md` |
 | 2 — JARVIS Link | **Concluído pelo USB** (Core + app no A20); falta o Wi-Fi real |
-| 3 — Base Android | **MVP em uso no A20**; falta o QR |
-| 4 — Assistant e Command Center | **Concluída** (22c050c): modos com estado real, clima de qualquer cidade, agenda, sync de notas |
+| 3 — Base Android | **Em uso no A20**; QR no HUD do PC, lido pela câmera do celular (leitura real não testada) |
+| 4 — Assistant e Command Center | **Concluída** (1.3.0): lembretes, conversa guardada, última leitura offline, trava e trocas de página, modos com estado real, clima de qualquer cidade, agenda, sync de notas |
 | 5 — System Monitor | **Concluída** (07d5a05; coleta de processos 100× mais barata na fase 12). CPU temp só com LibreHardwareMonitor |
 | 6 — Game Mode | **Concluída** (eaec121, 287c0e4): FPS pelo PresentMon no A20; falta conferir com um jogo real; FrameView não integrado |
-| 7 — Development Center | **Concluída** (f4a811d); hooks não instalados nas suas configs |
-| 8 — Media Center | **Concluída** (0e425dc); permissão de músicas e controles do PC não acionados no teste |
+| 7 — Development Center | **Concluída** (1.3.0: cota do Claude Code); hooks e linha de status não instalados nas suas configs |
+| 8 — Media Center | **Concluída** (1.3.0: playlists por pasta, volume e saída do PC); permissão de músicas e controles do PC não acionados no teste |
 | 9 — Night Mode, Wake-on-LAN | **Concluída** (e038ce0); despertar físico depende de BIOS/driver |
 | 10 — Widgets, templates, editor visual | **Concluída** (3010ad6) |
 | 11 — Launcher, quiosque, Device Owner | **Concluída sem Device Owner** (e6a94b4): fixação + PIN testados; Lock Task completo não testado |
@@ -46,7 +46,9 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 - [x] Voz: o app pede `/assistant/speech` frase a frase e toca em ordem (fila cancelável, WAV não fica salvo)
 - [x] Tela sempre acesa com o app aberto; modo imersivo
 - [x] Testes unitários JVM do lado Android (23: pin, failover, recuperação de ação, parsers) — instrumentados ainda não
-- [ ] Leitor de QR no app (hoje: código digitado ou link via adb/app de câmera)
+- [x] QR do pareamento no HUD do PC (`link/qr.py`); a câmera do celular abre o link no app. Falta ler com uma câmera real
+- [x] Endereço do Wi-Fi aprendido pelo cabo ou digitado
+- [x] Início do Core com o Windows (`scripts/autostart.ps1`), desligado até você decidir
 - [x] **Requisito: voz pelo microfone do celular.** Push-to-talk com o reconhecedor do sistema e indicador de microfone. Fala real
   transcrita no A20 (2026-12-18). Sem o pacote PT-BR offline (caso do A20, erro 13) o app repete online: precisa de internet e o áudio vai para o Google
 - [x] Reconhecimento de voz local (Vosk): reserva quando não há internet, ou fixo pelo menu (`WAKE_WORD.md`). Queda de rede real não testada

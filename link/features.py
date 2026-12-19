@@ -183,6 +183,8 @@ def r_dev_hook(h: "LinkHandler", svc: "LinkService", dev: Any, body: dict[str, A
     if h.server.transport != "usb" or not svc.dev.hook_ok(h.headers.get("X-JARVIS-Hook")):
         raise ApiError(401, "unauthorized", "chave do hook inválida")
     clean = {k: body.get(k) for k in MAX_HOOK_FIELDS if isinstance(body.get(k), str)}
+    if isinstance(body.get("usage"), dict):
+        clean["usage"] = body["usage"]
     try:
         svc.dev.hook(clean)
     except ValueError as e:
@@ -199,7 +201,8 @@ ROUTES.update({
 # --- Media Center (fase 8) -----------------------------------------------------------------
 
 def r_media(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any, q: Any) -> None:
-    h._json(200, svc.media.state())
+    from .audio import output
+    h._json(200, {**svc.media.state(), "output": output()})
 
 
 def r_media_control(h: "LinkHandler", svc: "LinkService", dev: "Device", body: dict[str, Any], q: Any) -> None:

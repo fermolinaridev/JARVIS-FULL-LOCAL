@@ -221,6 +221,12 @@ def get_weather(city: str = "", day: str = "") -> dict[str, Any]:
     return shared().spoken(str(city or ""), str(day or ""))
 
 
+def hardware_status(measure: str, subject: str) -> dict[str, Any]:
+    """Frase pronta dos sensores do PC. Só o atalho do brain chama: não está nos schemas do LLM."""
+    from link.hardware import answer
+    return answer(str(measure), str(subject))
+
+
 def set_weather_city(city: str) -> dict[str, Any]:
     from link.weather import CityNotFound, shared
     try:
@@ -757,6 +763,9 @@ def volume_mute() -> dict[str, Any]:
 def volume_set(percent: int) -> dict[str, Any]:
     """Define volume absoluto (0-100). Usa pycaw se disponível; senão aproxima por steps."""
     percent = max(0, min(int(percent), 100))
+    from link.audio import set_volume
+    if set_volume(percent) is not None:
+        return {"ok": True, "percent": percent, "via": "core-audio"}
     # 1) Tenta pycaw (preciso)
     try:
         from ctypes import cast, POINTER
@@ -910,6 +919,7 @@ TOOL_REGISTRY: dict[str, Callable[..., Any]] = {
     "get_current_time": get_current_time,
     "get_weather": get_weather,
     "set_weather_city": set_weather_city,
+    "hardware_status": hardware_status,
     "remember": remember,
     "recall": recall,
     "list_facts": list_facts,

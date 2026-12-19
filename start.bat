@@ -17,6 +17,16 @@ if not defined JARVIS_LINK set "JARVIS_LINK=usb"
 REM Sensores da CPU: LibreHardwareMonitor em tools\lhm (porta 8085, com senha; ver docs/TELEMETRY.md).
 if not defined JARVIS_LHM_URL if exist "%~dp0tools\lhm\LibreHardwareMonitor.exe" set "JARVIS_LHM_URL=http://127.0.0.1:8085/data.json"
 
+REM "start.bat --background": usado pelo inicio com o Windows (scripts\autostart.ps1). Sem janela e sem
+REM carregar modelos; abrir o start.bat depois mostra a janela deste mesmo JARVIS.
+if "%~1"=="--background" (
+  set "JARVIS_PORT=8765"
+  set "JARVIS_NO_BROWSER=1"
+  set "JARVIS_TTS_PREWARM=0"
+  set "JARVIS_LLM_PREWARM=0"
+  set "JARVIS_CLAP=0"
+)
+
 REM Roda minimizado, redirecionando logs
 start "JARVIS" /MIN cmd /c "%PY% -u main.py >> jarvis.log 2>&1"
 

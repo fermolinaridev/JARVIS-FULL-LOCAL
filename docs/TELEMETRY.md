@@ -1,5 +1,8 @@
 # Telemetria do PC
 
+**Por voz, sem LLM** (`link/hardware.py`): "qual a temperatura da placa de vídeo?", "como está o computador?", "quanto de RAM
+está livre?", "quanto espaço tem no disco?", "quantos FPS?". Sem sensor, a resposta diz que não há leitura.
+
 Estado em 2026-12-18. Rota: `GET /api/v1/telemetry/system[?processes=1][&detail=1]` (escopo `telemetry`), ver
 `API_CONTRACT.md`.
 

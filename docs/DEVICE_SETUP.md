@@ -57,7 +57,19 @@ sozinho quando o aparelho aparece. Manualmente: `.\scripts\connect_android.ps1`.
 
 Com mais de um aparelho conectado, defina qual usar: `$env:JARVIS_LINK_SERIAL = "<serial do adb devices>"`.
 
+## Iniciar com o Windows (desligado por padrão)
+
+```powershell
+.\scripts\autostart.ps1 on      # off desfaz; status mostra
+```
+
+Cria um atalho na pasta Inicializar do seu usuário, sem administrador. O Core sobe em segundo plano, sem carregar modelos e sem
+janela; abrir o `start.bat` depois mostra a janela desse mesmo JARVIS.
+
 ## 3. Wi-Fi (opcional)
+
+Com `JARVIS_LINK=lan`, o app já pareado aprende o endereço do PC pelo cabo. Também dá para digitar: Menu → PC NO WI-FI.
+
 
 `$env:JARVIS_LINK = "lan"` abre também `:8776` para IPs privados. Prefira o PC por cabo Ethernet. Permita o
 Python no firewall apenas em rede privada. Não abra portas no roteador.
@@ -65,7 +77,7 @@ Python no firewall apenas em rede privada. Não abra portas no roteador.
 ## 4. Parear
 
 HUD → botão **LINK** → **Parear novo dispositivo**. Aparecem o código (8 dígitos, 2 min) e o endereço
-`jarvis-link://pair?...` (vira QR no app). Até o app existir, o pareamento pode ser testado com `tests/link_client.py`.
+`jarvis-link://pair?...` (também em QR no HUD do PC; aponte a câmera do celular). Até o app existir, o pareamento pode ser testado com `tests/link_client.py`.
 
 ## 5. Instalar/atualizar o app (quando existir)
 

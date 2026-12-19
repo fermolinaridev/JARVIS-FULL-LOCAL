@@ -649,6 +649,19 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+BACKGROUND_PORT = 8765
+
+
+def _background_url() -> str | None:
+    import urllib.request
+    url = f"http://127.0.0.1:{BACKGROUND_PORT}/"
+    try:
+        with urllib.request.urlopen(url + "api/link/status", timeout=1) as r:
+            return url if "enabled" in json.loads(r.read(100_000)) else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def _open_in_app_window(url: str) -> bool:
     """Tenta abrir no Edge/Chrome em modo --app (sem chrome do navegador).
 
@@ -735,6 +748,14 @@ def _prewarm_llm() -> None:
 
 
 def main() -> int:
+    # Já há um JARVIS em segundo plano (início com o Windows)? Abre a janela dele: um segundo
+    # Core ficaria sem as portas do celular.
+    if not os.environ.get("JARVIS_PORT"):
+        running = _background_url()
+        if running:
+            print(f"[{ASSISTANT_NAME}] já está rodando em {running}")
+            return 0 if _open_in_app_window(running) else 1
+
     # Garante que o Ollama está no ar antes de qualquer coisa
     _ensure_ollama_running()
 
@@ -748,7 +769,8 @@ def main() -> int:
     # Aquece o TTS em paralelo — não bloqueia o boot do servidor.
     if os.environ.get("JARVIS_TTS_PREWARM", "1") != "0":
         threading.Thread(target=_prewarm_tts, daemon=True, name="TTSPrewarm").start()
-    threading.Thread(target=_prewarm_llm, daemon=True, name="LLMPrewarm").start()
+    if os.environ.get("JARVIS_LLM_PREWARM", "1") != "0":
+        threading.Thread(target=_prewarm_llm, daemon=True, name="LLMPrewarm").start()
 
     try:
         LINK.start()  # desligado por padrão; JARVIS_LINK=usb ou lan

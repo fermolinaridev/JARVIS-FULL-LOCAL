@@ -19,6 +19,15 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
    **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
 
+## App 1.3.0 (2026-12-18)
+
+Auditoria da especificação contra o código: estes itens faltavam, embora as fases constassem como concluídas. Feitos agora:
+perguntas de hardware sem LLM; lembretes com texto; conversa guardada no aparelho (últimas mensagens, Menu → LIMPAR CONVERSA); clima e
+agenda offline com a hora da leitura; TRAVAR PÁGINA e TROCAS AUTOMÁTICAS; QR no HUD do PC; endereço do Wi-Fi aprendido pelo
+cabo; playlists por pasta; volume e saída de áudio do PC; cota do Claude Code; script de início com o Windows.
+
+Decidido não fazer: aprovar permissões de agentes pelo celular, Antigravity e FrameView (sem interface pública), refazer a voz.
+
 ## Feito nesta rodada (fases 4–12)
 
 | Fase | Commit | Doc |
@@ -41,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File scripts\get_vosk_model.ps1   # uma vez,
 cd android; .\gradlew.bat testDebugUnitTest
 ```
 
-Python: 149 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
+Python: 160 testes OK. Android: testes JVM OK (comandos locais, WoL, pin, failover, parsers).
 Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado está no doc de cada fase.
 
 ## Precisa de você
@@ -50,7 +59,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 2. **Sensores:** FPS e temperatura/clock/potência da CPU funcionando no A20 (2026-12-18). Falta rodar o atalho
    "JARVIS - liberar sensores" mais uma vez para ligar a **senha do LHM** (`TELEMETRY.md`), e de novo após
    cada reinício do PC. Falta também testar o FPS com um jogo real.
-3. **Hooks do Claude Code/Codex** nas suas configs (`DEV_CENTER.md` tem o trecho pronto).
+3. **Hooks e linha de status do Claude Code/Codex** nas suas configs (`DEV_CENTER.md` tem o trecho pronto).
 4. **Wake-on-LAN:** BIOS (Power On by PCI-E, ErP desligado) e driver Realtek; hoje o Windows não tem nenhum
    dispositivo armado para acordar (`WAKE_ON_LAN.md`).
 5. **Wi-Fi do A20:** regra de firewall só para rede privada.
@@ -67,7 +76,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.2.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.3.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 
@@ -77,4 +86,4 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 
 ## Próximo passo
 
-Itens 1–7 acima (cada um destrava uma parte já pronta), depois: QR no app.
+Itens 1–7 acima (cada um destrava uma parte já pronta), incluindo ler o QR com a câmera e decidir se o Core inicia com o Windows.

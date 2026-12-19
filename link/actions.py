@@ -29,7 +29,7 @@ SAFE_APPS = {
 # Ferramentas que um turno remoto pode usar. Só leitura, mídia, volume e dados
 # do próprio usuário (notas, agenda, fatos). Apagar fica para o PC.
 REMOTE_TOOLS = {
-    "get_system_status", "list_processes", "get_current_time", "get_weather", "set_weather_city",
+    "get_system_status", "list_processes", "get_current_time", "hardware_status", "get_weather", "set_weather_city",
     "remember", "recall", "list_facts",
     "add_note", "list_notes", "search_notes", "add_event", "list_events",
     "youtube", "spotify", "open_app",

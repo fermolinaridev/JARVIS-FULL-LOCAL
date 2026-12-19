@@ -3,6 +3,9 @@
 Claude Code (hook oficial; a entrada chega em JSON pelo stdin):
     python scripts/jarvis_dev_hook.py claude
 
+Claude Code (linha de status oficial: traz o uso das cotas e do contexto):
+    python scripts/jarvis_dev_hook.py statusline
+
 Codex CLI (opção `notify` do config.toml; o JSON chega como último argumento):
     python scripts/jarvis_dev_hook.py codex '<json>'
 
@@ -39,6 +42,31 @@ def payload_claude(raw: dict) -> dict:
     }
 
 
+def payload_statusline(raw: dict) -> dict:
+    """Só números de uso. O texto impresso vira a linha de status do terminal."""
+    limits, ctx = raw.get("rate_limits") or {}, raw.get("context_window") or {}
+    return {
+        "tool": "claude-code", "event": "StatusLine",
+        "session_id": str(raw.get("session_id") or ""),
+        "project": Path(str(raw.get("cwd") or "")).name,
+        "model": str((raw.get("model") or {}).get("display_name") or ""),
+        "title": str(raw.get("session_name") or ""),
+        "usage": {"five_hour": limits.get("five_hour"), "seven_day": limits.get("seven_day"),
+                  "context_percent": ctx.get("used_percentage"),
+                  "cost_usd": (raw.get("cost") or {}).get("total_cost_usd")},
+    }
+
+
+def status_text(body: dict) -> str:
+    u = body["usage"]
+    parts = [body["model"] or "Claude"]
+    for label, v in (("contexto", u["context_percent"]), ("5h", (u["five_hour"] or {}).get("used_percentage")),
+                     ("7d", (u["seven_day"] or {}).get("used_percentage"))):
+        if v is not None:
+            parts.append(f"{label} {v:.0f}%")
+    return " | ".join(parts)
+
+
 def payload_codex(raw: dict) -> dict:
     return {
         "tool": "codex",
@@ -73,7 +101,9 @@ def main(argv: list[str]) -> int:
             body = payload_codex(raw)
         else:
             raw = json.loads(sys.stdin.read() or "{}")
-            body = payload_claude(raw)
+            body = payload_statusline(raw) if kind == "statusline" else payload_claude(raw)
+            if kind == "statusline":
+                print(status_text(body), flush=True)
         if body["session_id"]:
             send({k: v for k, v in body.items() if v})
     except Exception:  # noqa: BLE001 - o agente nunca pode travar por causa do JARVIS

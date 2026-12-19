@@ -67,7 +67,11 @@ object AlarmBell {
 
     internal fun notifyListener(list: List<ClockEntry>) { runCatching { listener?.invoke(list) }.onFailure { Log.e(TAG, "ouvinte", it) } }
 
-    fun title(list: List<ClockEntry>) = if (list.any { it.kind == "alarm" }) "ALARME" else "TIMER"
+    fun title(list: List<ClockEntry>) = when {
+        list.any { it.kind == "alarm" && it.label.isEmpty() } -> "ALARME"
+        list.any { it.kind == "alarm" } -> "LEMBRETE"
+        else -> "TIMER"
+    }
 
     fun detail(list: List<ClockEntry>): String = list.joinToString(" · ") {
         it.label.ifEmpty { if (it.kind == "alarm") SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(it.at)) else "tempo esgotado" }

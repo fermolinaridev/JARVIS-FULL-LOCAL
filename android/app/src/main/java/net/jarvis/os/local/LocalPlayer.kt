@@ -19,7 +19,7 @@ import java.text.Normalizer
  * com uma busca ("tocar Legião Urbana").
  */
 class LocalPlayer(context: Context, private val onChange: (JSONObject) -> Unit) {
-    data class Track(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long)
+    data class Track(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val folder: String)
 
     private val app = context.applicationContext
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -39,7 +39,7 @@ class LocalPlayer(context: Context, private val onChange: (JSONObject) -> Unit) 
         val out = ArrayList<Track>()
         val cols = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATA,
         )
         runCatching {
             app.contentResolver.query(
@@ -47,7 +47,8 @@ class LocalPlayer(context: Context, private val onChange: (JSONObject) -> Unit) 
                 "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} ASC",
             )?.use { c ->
                 while (c.moveToNext() && out.size < 5000) {
-                    out.add(Track(c.getLong(0), c.getString(1) ?: "?", clean(c.getString(2)), clean(c.getString(3)), c.getLong(4)))
+                    out.add(Track(c.getLong(0), c.getString(1) ?: "?", clean(c.getString(2)), clean(c.getString(3)), c.getLong(4),
+                        c.getString(5)?.let { java.io.File(it).parentFile?.name }.orEmpty()))
                 }
             }
         }
@@ -74,6 +75,21 @@ class LocalPlayer(context: Context, private val onChange: (JSONObject) -> Unit) 
         queue = if (shuffle) found.shuffled() else found
         startAt(0)
         return found.size
+    }
+
+    /** Playlists locais = pastas com música (Music/Churrasco → "Churrasco"). */
+    fun folders(): List<Pair<String, Int>> =
+        library().filter { it.folder.isNotEmpty() }.groupingBy { it.folder }.eachCount().toList().sortedBy { fold(it.first) }
+
+    /** Toca a pasta em ordem; devolve o nome dela, ou null se não existir. */
+    @Synchronized fun playFolder(name: String): String? {
+        val q = fold(name)
+        if (q.isEmpty()) return null
+        val names = folders().map { it.first }
+        val folder = names.firstOrNull { it == name } ?: names.firstOrNull { fold(it) == q } ?: names.firstOrNull { fold(it).contains(q) } ?: return null
+        queue = library().filter { it.folder == folder }
+        startAt(0)
+        return folder
     }
 
     @Synchronized fun playId(id: Long) {
@@ -192,6 +208,7 @@ class LocalPlayer(context: Context, private val onChange: (JSONObject) -> Unit) 
             arr.put(JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist).put("duration_ms", it.durationMs))
         }
         return JSONObject().put("total", library().size).put("found", found.size).put("items", arr)
+            .put("folders", JSONArray().apply { folders().forEach { (f, n) -> put(JSONObject().put("name", f).put("count", n)) } })
     }
 
     private fun publish() = onChange(state())

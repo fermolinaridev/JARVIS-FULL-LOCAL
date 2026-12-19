@@ -1,6 +1,6 @@
 # APK de release
 
-O A20 usa o `app-release.apk` assinado desde 2026-12-18 (1.2.0, versionCode 4). Sem modo de depuração e sem as
+O A20 usa o `app-release.apk` assinado desde 2026-12-18 (hoje 1.3.0, versionCode 5). Sem modo de depuração e sem as
 ferramentas de teste do build `debug`.
 
 ## Chave
@@ -44,12 +44,15 @@ adb uninstall net.jarvis.os.debug
 
 ## Alarmes e timers
 
+- **Lembretes** (`Reminder.kt`, sem LLM e sem PC): "me lembra de ligar pro João às 15h", "amanhã às 9", "na sexta às 18h",
+  "daqui a 10 minutos". Tocam como alarme, com o texto. Sem horário, o pedido vai para o PC. "Às 3" sem período é o próximo 3
+  do relógio; a resposta sempre diz dia e hora. "Cancela os lembretes" não mexe nos alarmes. Ficam no celular, não na agenda do PC.
 - `AlarmBell` agenda só o próximo horário com `setAlarmClock`; `AlarmReceiver` sobe o `RingService`, que toca em
   primeiro plano (timer 1 min, alarme 5 min). É o caminho único, com o app aberto ou fechado.
 - Tela bloqueada: abre a `RingActivity`, só com o motivo e PARAR. O HUD nunca aparece por cima do bloqueio.
 - Religar o celular ou atualizar o app refaz o agendamento (`BootReceiver`), mesmo com "abrir ao ligar" desligado.
 - Limites: celular desligado não toca (toca ao religar, atrasado); depois de religar, o Android só libera o app após o
-  primeiro desbloqueio com PIN; "Forçar parada" apaga o agendamento até abrir o app; Android 13+ pede permissão de notificação, que o
-  app ainda não solicita.
+  primeiro desbloqueio com PIN; "Forçar parada" apaga o agendamento até abrir o app; no Android 13+ o app pede a permissão de
+  notificação no primeiro timer ou alarme (o A20 é Android 11: não testado).
 - Verificado no A20 (2026-12-18): app aberto, em segundo plano, processo encerrado pela atualização, tela apagada com
   bloqueio. Não testado: reinício do aparelho e espera de várias horas.

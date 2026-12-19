@@ -13,6 +13,7 @@ import net.jarvis.os.link.PairingOffer
 import net.jarvis.os.link.PairingUri
 import net.jarvis.os.link.PinnedTls
 import net.jarvis.os.link.Unreachable
+import net.jarvis.os.link.learnLan
 import net.jarvis.os.link.newRequestId
 import net.jarvis.os.local.LocalClock
 import net.jarvis.os.local.LocalCommand
@@ -20,6 +21,7 @@ import net.jarvis.os.local.LocalCommands
 import net.jarvis.os.local.LocalNotes
 import net.jarvis.os.local.LocalStore
 import net.jarvis.os.local.LocalPlayer
+import net.jarvis.os.local.Reminder
 import net.jarvis.os.local.WakeOnLan
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,12 +53,18 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     val player = LocalPlayer(context) { emit("player", it) }
     /** Preenchidos pela Activity: permissão de ler as músicas do aparelho. */
     var hasAudioPermission: () -> Boolean = { true }
+    /** Android 13+: sem essa permissão o alarme toca, mas sem aviso na tela bloqueada. */
+    var requestNotifications: () -> Unit = {}
     var requestAudioPermission: (() -> Unit) -> Unit = { it() }
     private val clock = LocalClock(
         context,
         onRing = {
             emit("ring", it)
-            if (voiceEnabled && it.optString("kind") == "timer" && !it.optBoolean("resumed")) speaker.speak(VoiceLibrary.TIME_UP)
+            if (voiceEnabled && !it.optBoolean("resumed")) {
+                val label = it.optString("label")
+                if (label.isNotEmpty() && coreOnline()) speaker.speak("Lembrete, senhor: $label.")
+                else if (it.optString("kind") == "timer") speaker.speak(VoiceLibrary.TIME_UP)
+            }
         },
         onStop = { emit("ring_stop", JSONObject()) },
         onChange = { emit("clock", JSONObject().put("items", it)) },
@@ -141,6 +149,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                     .put("tts_ok", tts != null && tts.isNull("error"))
                     .put("core", PinnedTls.shortFingerprint(c.pin)),
             )
+            st.optJSONObject("lan")?.let { learnLan(it.optInt("port"), it.optJSONArray("hosts") ?: JSONArray()) }
             syncNotes(c)
             loadHome()
         } catch (_: Unreachable) {
@@ -149,6 +158,25 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             emit("error", JSONObject().put("message", e.message ?: "falha ao ler o estado"))
         }
     }
+
+    /** O Core autenticado informa os endereços do Wi-Fi; da próxima vez sem cabo, o app já sabe o caminho. */
+    private fun learnLan(port: Int, hosts: JSONArray): Boolean {
+        val p = pairing?.learnLan(port, (0 until hosts.length()).map { hosts.optString(it) }) ?: return false
+        store.save(p)
+        pairing = p
+        client?.transports = p.transports()
+        return true
+    }
+
+    /** IP do PC digitado à mão. O certificado continua sendo conferido pelo pin: um IP errado não recebe o token. */
+    fun setLanHost(ip: String): Boolean {
+        val p = pairing ?: return false
+        if (!learnLan(p.lanPort ?: LAN_PORT, JSONArray().put(ip.trim()))) return ip.trim() == p.lanHosts.singleOrNull()
+        nudge()
+        return true
+    }
+
+    fun lanHosts(): String = pairing?.lanHosts?.joinToString(", ").orEmpty()
 
     private fun onEvent(ev: JSONObject) {
         val type = ev.optString("type")
@@ -226,23 +254,33 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         val hhmm = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
         when (cmd) {
             is LocalCommand.StartTimer -> {
+                requestNotifications()
                 clock.startTimer(cmd.seconds, cmd.label)
                 localReply("Timer de ${describe(cmd.seconds)}${if (cmd.label.isNotEmpty()) " para ${cmd.label}" else ""} iniciado, senhor.")
             }
+            is LocalCommand.Remind -> {
+                val at = Reminder.resolve(cmd.at)
+                if (at == null) { localReply("Esse horário já passou, senhor."); return }
+                requestNotifications()
+                clock.remind(at, cmd.label)
+                localReply("Vou lembrar o senhor ${whenText(at)}${if (cmd.label.isNotEmpty()) ": ${cmd.label}" else ""}.")
+            }
+            LocalCommand.CancelReminders -> localReply(countReply(clock.cancel("alarm", reminder = true), "lembrete", "lembretes"))
             is LocalCommand.SetAlarm -> {
+                requestNotifications()
                 val e = clock.setAlarm(cmd.hour, cmd.minute)
                 val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) ==
                     Calendar.getInstance().apply { timeInMillis = e.at }.get(Calendar.DAY_OF_YEAR)
                 localReply("Alarme para as ${hhmm.format(Date(e.at))}${if (today) "" else " de amanhã"}, senhor.")
             }
             LocalCommand.CancelTimers -> localReply(countReply(clock.cancel("timer"), "timer", "timers"))
-            LocalCommand.CancelAlarms -> localReply(countReply(clock.cancel("alarm"), "alarme", "alarmes"))
+            LocalCommand.CancelAlarms -> localReply(countReply(clock.cancel("alarm", reminder = false), "alarme", "alarmes"))
             LocalCommand.StopRinging -> { clock.stopRinging(); emit("ring_stop", JSONObject()) }
             LocalCommand.ListTimers -> {
                 val items = clock.list()
                 if (items.isEmpty()) localReply(VoiceLibrary.NO_TIMERS)
                 else localReply(items.joinToString("\n") {
-                    if (it.kind == "alarm") "Alarme às ${hhmm.format(Date(it.at))}"
+                    if (it.kind == "alarm") "${it.label.ifEmpty { "Alarme" }} ${whenText(it.at)}"
                     else "Timer${if (it.label.isNotEmpty()) " (${it.label})" else ""}: faltam ${describe(((it.at - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0))}"
                 })
             }
@@ -264,6 +302,22 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 localReply("São ${SimpleDateFormat("HH'h'mm", Locale("pt", "BR")).format(now)}, senhor.")
             }
         }
+    }
+
+    /** "hoje às 15:00", "amanhã às 08:00", "na segunda, 21/12, às 09:00" */
+    private fun whenText(at: Long): String {
+        val pt = Locale("pt", "BR")
+        val d = Date(at)
+        val days = daysFromToday(at)
+        val day = when (days) { 0 -> "hoje"; 1 -> "amanhã"; else -> "em ${SimpleDateFormat("dd/MM", pt).format(d)}" }
+        return "$day às ${SimpleDateFormat("HH:mm", pt).format(d)}"
+    }
+
+    private fun daysFromToday(at: Long): Int {
+        fun midnight(t: Long) = Calendar.getInstance().apply {
+            timeInMillis = t; set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return Math.round((midnight(at) - midnight(System.currentTimeMillis())) / 86_400_000.0).toInt()
     }
 
     private fun countReply(n: Int, one: String, many: String) =
@@ -346,7 +400,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     // -- player local (Media Center)
 
     fun music(op: String, query: String = "", speak: Boolean = false) {
-        if (op == "play" && !hasAudioPermission()) {
+        if ((op == "play" || op == "folder") && !hasAudioPermission()) {
             requestAudioPermission { music(op, query, speak) }
             return
         }
@@ -358,6 +412,11 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                         if (n == 0) (if (query.isEmpty()) "Não encontrei músicas no aparelho, senhor." else "Não encontrei $query no aparelho, senhor.")
                         else if (query.isEmpty()) "Tocando suas músicas, senhor." else "Tocando $query, senhor.",
                     )
+                }
+                "folder" -> {
+                    val name = player.playFolder(query)
+                    if (speak || name == null) localReply(
+                        if (name == null) "Não encontrei a playlist $query no aparelho, senhor." else "Tocando a playlist $name, senhor.")
                 }
                 "pause" -> player.pause()
                 "resume" -> player.resume()
@@ -411,9 +470,13 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         val c = client ?: return
         if (!coreOnline()) return
         val out = JSONObject()
+        val now = System.currentTimeMillis()
         runCatching { c.getJson("/api/v1/modes") }.getOrNull()?.let { out.put("modes", it) }
-        runCatching { c.getJson("/api/v1/weather", timeoutMs = 9000) }.getOrNull()?.let { out.put("weather", it) }
-        runCatching { c.getJson("/api/v1/agenda") }.getOrNull()?.let { out.put("agenda", it) }
+        runCatching { c.getJson("/api/v1/weather", timeoutMs = 9000) }.getOrNull()?.let { out.put("weather", it.put("read_at", now)) }
+        runCatching { c.getJson("/api/v1/agenda") }.getOrNull()?.let {
+            out.put("agenda", it.put("read_at", now))
+            localPrefs.edit().putString("agenda", it.toString()).apply()
+        }
         syncLayout()
         // dados do Wake-on-LAN e último clima ficam no aparelho para quando o PC estiver desligado
         runCatching { c.getJson("/api/v1/power/info", timeoutMs = 15000) }.getOrNull()?.let {
@@ -448,6 +511,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     /** Dados guardados para uso offline (Night Mode, Wake-on-LAN). */
     fun offlineCache(): JSONObject = JSONObject()
         .put("power", localPrefs.getString("power", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
+        .put("agenda", localPrefs.getString("agenda", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
         .put("weather", localPrefs.getString("weather", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
 
     @Volatile private var waking = false
@@ -558,6 +622,8 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     private class Watch(val path: String, val event: String, val intervalMs: Long)
 
     companion object {
+        private const val LAN_PORT = 8776
+
         /** O que cada página assina e com que frequência (só enquanto visível). */
         private val WATCH = mapOf(
             "monitor" to Watch("/api/v1/telemetry/system?detail=1&processes=1", "telemetry", 2000),
@@ -687,6 +753,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         io.execute {
             runCatching { c?.unpair() }
             store.clear()
+            localPrefs.edit().remove("agenda").apply()
             speaker.clearLibrary() // a voz vem do Core pareado
             emit("needs_pairing", JSONObject())
         }

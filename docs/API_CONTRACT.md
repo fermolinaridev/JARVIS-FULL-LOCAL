@@ -61,7 +61,8 @@ Corpo de erro: `{"ok": false, "error": {"code": "...", "message": "..."}}`.
 `POST /api/v1/devices/pair` — público, limitado por IP. Corpo `{"code": "12345678", "name": "Galaxy A20"}`.
 Resposta `{"ok": true, "device_id": "dev_…", "token": "…", "scopes": [...], "core_id": "…", "core_epoch": "…"}`.
 O código vem do HUD (botão LINK): 8 dígitos, 2 minutos, uso único, morre após 5 erros.
-O HUD também mostra `jarvis-link://pair?v=1&fp=<sha256>&code=<código>&usb=8775[&lan=8776&hosts=ip1,ip2]` para virar QR.
+O HUD também mostra `jarvis-link://pair?v=1&fp=<sha256>&code=<código>&usb=8775[&lan=8776&hosts=ip1,ip2]` e o QR do mesmo link.
+`GET /state` traz `lan: {port, hosts}` quando o Wi-Fi está ligado (senão `null`): o aparelho já pareado aprende o caminho pelo cabo.
 
 `POST /api/v1/devices/revoke` — o próprio dispositivo se desvincula. Corpo `{}`.
 

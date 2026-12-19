@@ -16,6 +16,7 @@ import ollama
 import requests
 
 from config import KEEP_ALIVE, MAX_TOOL_ITERATIONS, MODEL_NAME, NUM_CTX, OLLAMA_HOST, SYSTEM_PROMPT, THINK, USER_TITLE
+from link.hardware import parse as parse_hardware
 from link.weather import parse_request
 from memory import Memory
 from tools import TOOL_SCHEMAS, call_tool
@@ -100,6 +101,11 @@ class Brain:
                    .replace("í", "i") \
                    .replace("ó", "o").replace("ô", "o").replace("õ", "o") \
                    .replace("ú", "u").replace("ç", "c")
+
+        # ---- HARDWARE ---- (antes do clima: "temperatura da placa de vídeo" não é uma cidade)
+        hw = parse_hardware(user_input)
+        if hw is not None:
+            return self._exec_weather("hardware_status", {"measure": hw[0], "subject": hw[1]})
 
         # ---- CLIMA ---- (antes do resto: o nome da cidade pode conter qualquer palavra)
         weather = parse_request(user_input)
@@ -239,7 +245,7 @@ class Brain:
         yield {"type": "tool_call", "name": tool_name, "args": args}
         result = call_tool(tool_name, args)
         yield {"type": "tool_result", "name": tool_name, "result": result}
-        msg = json.loads(result).get("text") or f"Não consegui consultar o clima agora, {USER_TITLE}."
+        msg = json.loads(result).get("text") or f"Não consegui consultar isso agora, {USER_TITLE}."
         yield {"type": "assistant_start"}
         yield {"type": "token", "text": msg}
         yield {"type": "assistant_end", "full_text": msg}

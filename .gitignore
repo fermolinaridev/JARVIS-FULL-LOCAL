@@ -8,3 +8,16 @@ env/
 
 memory.json
 jarvis.log
+jarvis-2.log
+
+# JARVIS Link: chave privada do certificado, tokens (hash) e auditoria
+link_data/
+# dados pessoais
+notes.json
+screenshot_*.png
+
+# binários de terceiros baixados localmente (PresentMon, LibreHardwareMonitor)
+tools/
+
+# modelo de voz do Android (scripts/get_vosk_model.ps1 baixa e confere)
+android/app/src/main/assets/vosk-pt/

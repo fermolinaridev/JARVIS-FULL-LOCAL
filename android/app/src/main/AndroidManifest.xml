@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Rede: fala com o Core pelo túnel USB (127.0.0.1) ou pela LAN. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Microfone só enquanto o botão de falar está ativo (push-to-talk); nada é gravado. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Player local: ler as músicas do próprio aparelho (só leitura; pedido no primeiro uso). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
+    <!-- Abrir o JARVIS depois de ligar o aparelho (opcional, no menu). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Alarmes e timers com o app fechado: hora exata, toque em primeiro plano e aviso na tela bloqueada. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Android 11+: visibilidade do serviço de reconhecimento de voz do sistema -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- Botão "abrir Spotify" do Media Center: só abre o app oficial, se instalado -->
+        <package android:name="com.spotify.music" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@drawable/ic_jarvis"
+        android:roundIcon="@drawable/ic_jarvis"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.Jarvis"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted"
+            android:screenOrientation="fullSensor"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Opcional: pode ser escolhido como tela inicial (modo terminal dedicado).
+                 Nada muda até o usuário escolher; o menu tem a saída para as Configurações. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Link de pareamento do HUD (QR ou adb). Sempre pede confirmação do fingerprint. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="jarvis-link" android:host="pair" />
+            </intent-filter>
+        </activity>
+        <!-- Modo quiosque: admin inerte até virar Device Owner pelo adb (docs/KIOSK.md). -->
+        <receiver
+            android:name=".JarvisAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".local.AlarmReceiver" android:exported="false" />
+        <service android:name=".local.RingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity
+            android:name=".RingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+        <!-- Só a chave para ler título, capa e botões da música de outros apps; desliga-se ao conectar e não recebe
+             notificações. Nada acontece até o usuário permitir nas Configurações. -->
+        <service
+            android:name=".local.MediaAccess"
+            android:exported="true"
+            android:label="JARVIS: capa da música"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- Escuta local (Vosk) em processo próprio: se a biblioteca nativa cair, o HUD continua. -->
+        <service android:name=".VoiceService" android:exported="false" android:process=":voice" />
+    </application>
+</manifest>

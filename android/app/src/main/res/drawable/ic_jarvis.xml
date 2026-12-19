@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reator: anel dourado sobre fundo escuro (mesma paleta do HUD). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#06080F"
+        android:pathData="M54,4a50,50 0 1,0 0.01,0z" />
+    <path android:strokeColor="#F0A830" android:strokeWidth="5" android:fillColor="#00000000"
+        android:pathData="M54,18a36,36 0 1,0 0.01,0z" />
+    <path android:strokeColor="#8A5A12" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M54,28a26,26 0 1,0 0.01,0z" />
+    <path android:fillColor="#FFD27A"
+        android:pathData="M54,42a12,12 0 1,0 0.01,0z" />
+</vector>

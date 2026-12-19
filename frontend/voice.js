@@ -217,10 +217,10 @@ class Voice {
         if (this.onSpeakStart) this.onSpeakStart();
         this.suspend();
 
-        // Timeout generoso pra primeira request (modelo carrega ~30s),
+        // Timeout generoso pra primeira request (carga do modelo + síntese em CPU),
         // mas não infinito — se o servidor travar, cai pra Web Speech.
         const ctrl = new AbortController();
-        const timeoutMs = 60000;
+        const timeoutMs = 180000;
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
 
         let resp;
@@ -413,7 +413,7 @@ class Voice {
 
     async _fetchTTS(text, signal) {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 60000);
+        const timer = setTimeout(() => ctrl.abort(), 180000);
         if (signal) signal.addEventListener('abort', () => ctrl.abort(), { once: true });
         try {
             const resp = await fetch('/api/tts', {

@@ -9,6 +9,7 @@ Arquitetura:
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -33,19 +34,21 @@ from config import (
     CLAP_ENABLED,
     FRONTEND_DIR,
     MODEL_NAME,
+    NUM_CTX,
     OLLAMA_HOST,
     SYSTEM_PROMPT,
     USER_TITLE,
     WINDOW_HEIGHT,
     WINDOW_WIDTH,
 )
+from link.server import ApiError, LinkService
 from memory import Memory
 from notes import NotesStore
 import tools
 from tools import get_system_status, list_processes
 
 try:
-    import tts_engine  # carrega lazy quando /api/tts é chamado
+    import tts_proxy as tts_engine  # a voz roda em processo próprio (tts_worker.py), iniciado sob demanda
 except Exception as _tts_imp_err:  # noqa: BLE001
     tts_engine = None  # type: ignore[assignment]
     print(f"[JARVIS] TTS local indisponível ({_tts_imp_err}); usando Web Speech.")
@@ -188,17 +191,141 @@ def _collect_stats() -> dict[str, Any]:
     }
 
 
+_TURNS_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def _turn_running():
+    """Marca um turno em andamento (HUD ou JARVIS Link): pausa a coleta pesada de processos."""
+    global _TURNS_RUNNING
+    with _TURNS_LOCK:
+        _TURNS_RUNNING += 1
+    try:
+        yield
+    finally:
+        with _TURNS_LOCK:
+            _TURNS_RUNNING -= 1
+
+
 def process_turn(text: str) -> None:
     """Roda em background; despeja eventos no bus."""
-    global _TURNS_RUNNING
-    _TURNS_RUNNING += 1
-    try:
-        for ev in BRAIN.think(text):
-            BUS.publish(ev)
-    except Exception as e:
-        BUS.publish({"type": "error", "message": f"falha: {e}"})
-    finally:
-        _TURNS_RUNNING -= 1
+    with _turn_running():
+        try:
+            for ev in BRAIN.think(text):
+                BUS.publish(ev)
+        except Exception as e:
+            BUS.publish({"type": "error", "message": f"falha: {e}"})
+
+
+# --- JARVIS Link ---------------------------------------------------------
+
+class _CoreAdapter:
+    """O que o JARVIS Link enxerga do Core. O Link não importa main.py."""
+
+    model = MODEL_NAME
+
+    def __init__(self) -> None:
+        self._health: dict[str, Any] = {"t": 0.0, "v": (False, "não verificado")}
+
+    def new_brain(self) -> Brain:
+        return Brain(MEMORY.session())  # conversa própria, mesmos fatos
+
+    def turn(self):
+        return _turn_running()
+
+    def llm_health(self) -> tuple[bool, str]:
+        if time.monotonic() - self._health["t"] > 10:
+            self._health.update(t=time.monotonic(), v=BRAIN.health_check())
+        return self._health["v"]
+
+    def stats(self) -> dict[str, Any]:
+        return _collect_stats()
+
+    def tts_status(self) -> dict[str, Any] | None:
+        return tts_engine.ENGINE.status if tts_engine else None
+
+    def synthesize(self, text: str, language: str) -> bytes:
+        if tts_engine is None:
+            raise RuntimeError("TTS local indisponível")
+        return tts_engine.synthesize(text, language=language)
+
+    # -- modos operacionais (link/modes.py): só o modelo do JARVIS, nunca outros
+    def llm_models(self) -> list[dict[str, Any]] | None:
+        try:
+            r = requests.get(f"{OLLAMA_HOST}/api/ps", timeout=2)
+            r.raise_for_status()
+        except Exception:  # noqa: BLE001
+            return None
+        return [{"name": m.get("name"), "size_vram_mb": round((m.get("size_vram") or 0) / 2**20),
+                 "expires_at": m.get("expires_at")} for m in r.json().get("models", [])]
+
+    def llm_unload(self) -> str:
+        import brain as brain_mod
+        brain_mod.KEEP_ALIVE_OVERRIDE = None
+        r = requests.post(f"{OLLAMA_HOST}/api/generate", json={"model": MODEL_NAME, "keep_alive": 0}, timeout=15)
+        r.raise_for_status()
+        return r.json().get("done_reason") or "ok"
+
+    def llm_preload(self, keep_alive: str) -> str:
+        import brain as brain_mod
+        brain_mod.KEEP_ALIVE_OVERRIDE = keep_alive
+        r = requests.post(f"{OLLAMA_HOST}/api/generate", json={"model": MODEL_NAME, "keep_alive": keep_alive,
+                                 # mesmo contexto do chat: senão o Ollama recarrega o modelo na 1ª pergunta
+                                 "options": {"num_ctx": NUM_CTX}}, timeout=120)
+        r.raise_for_status()
+        return "carregado"
+
+    def tts_warm(self) -> str:
+        """Recarrega a voz em segundo plano (depois do modo jogo ou standby)."""
+        if tts_engine is None or tts_engine.ENGINE.loaded or os.environ.get("JARVIS_TTS_PREWARM", "1") == "0":
+            return "nada a fazer"
+        threading.Thread(target=_prewarm_tts, daemon=True, name="TTSWarm").start()
+        return "carregando"
+
+    def tts_unload(self) -> bool:
+        return tts_engine.ENGINE.unload() if tts_engine else False
+
+    def light(self, on: bool) -> str:
+        """Modo jogo: o Core vira só um repassador de dados. Sem voz, sem palmas e com a RAM devolvida."""
+        if tts_engine:
+            tts_engine.ENGINE.block(on)
+        _set_clap(not on)
+        if on:
+            import gc
+            gc.collect()
+            threading.Timer(5, _trim_memory).start()  # depois que o resto da troca de modo terminar
+        return "ligado" if on else "desligado"
+
+    def notes_store(self) -> Any:
+        return NOTES
+
+
+LINK = LinkService(_CoreAdapter(), notify_desktop=BUS.publish)
+
+_CLAP: ClapListener | None = None
+_CLAP_WANTED = False  # ligado em main(): testes e importação não abrem o microfone
+
+
+def _set_clap(on: bool) -> None:
+    global _CLAP
+    if _CLAP and not on:
+        _CLAP.stop()
+        _CLAP = None
+    elif on and _CLAP_WANTED and _CLAP is None:
+        listener = ClapListener(on_double_clap=lambda: BUS.publish({"type": "wake", "message": _greeting()}))
+        if listener.start():
+            _CLAP = listener
+
+
+def _trim_memory() -> None:
+    """Devolve ao Windows as páginas que o Core não está usando."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentProcess.restype = ctypes.c_void_p
+    k32.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
+    k32.SetProcessWorkingSetSize(k32.GetCurrentProcess(), ctypes.c_size_t(-1).value, ctypes.c_size_t(-1).value)
 
 
 # --- Handler HTTP --------------------------------------------------------
@@ -382,6 +509,19 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/stats":
             self._send_json(200, _collect_stats())
             return
+        if url.path == "/api/link/status":
+            self._send_json(200, LINK.status())
+            return
+        if url.path == "/api/layout":
+            # editor visual (frontend/editor.html): layout atual, registro de widgets e ações liberadas
+            from link import actions as link_actions
+            from link.layouts import registry
+            self._send_json(200, {"ok": True, "layout": LINK.layouts.get(), "registry": registry(),
+                                  "actions": link_actions.catalog()})
+            return
+        if url.path == "/editor":
+            self._serve_static("/editor.html")
+            return
         if url.path == "/api/tts/status":
             self._send_json(
                 200,
@@ -389,7 +529,8 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
         # Estáticos
-        rel = url.path if url.path != "/" else "/index.html"
+        home = "/jogo.html" if LINK.modes.mode == "gaming" else "/index.html"  # o HUD animado usa a placa
+        rel = url.path if url.path != "/" else home
         self._serve_static(rel)
 
     def do_POST(self) -> None:
@@ -404,6 +545,31 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "campo com tipo inválido"})
             return
 
+        if url.path in ("/api/layout", "/api/layout/reset"):
+            from link.layouts import LayoutError
+            try:
+                saved = LINK.layouts.reset() if url.path.endswith("reset") else LINK.layouts.save(payload.get("layout"))
+            except LayoutError as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+                return
+            self._send_json(200, {"ok": True, "layout": saved})
+            return
+
+        if url.path == "/api/link/pair":
+            try:
+                self._send_json(200, {"ok": True, **LINK.start_pairing()})
+            except ApiError as e:
+                self._send_json(e.status, {"ok": False, "error": e.message})
+            return
+
+        if url.path == "/api/link/revoke":
+            if not LINK.enabled:
+                self._send_json(409, {"ok": False, "error": "JARVIS Link desligado"})
+                return
+            ok = LINK.revoke(payload.get("id", ""))
+            self._send_json(200 if ok else 404, {"ok": ok})
+            return
+
         if url.path == "/api/confirm":
             ok = tools.CONFIRMATIONS.resolve(
                 payload.get("id", ""), payload.get("command", ""), payload.get("approve") is True
@@ -412,10 +578,20 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": False, "error": "confirmação inexistente, já usada ou vencida"})
             return
 
+        if url.path == "/api/mode":
+            try:
+                self._send_json(200, LINK.modes.set(payload.get("text", ""), by="desktop"))
+            except ValueError as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
         if url.path == "/api/send_message":
             text = (payload.get("text") or "").strip()
             if not text:
                 self._send_json(400, {"ok": False, "error": "vazio"})
+                return
+            if not LINK.modes.llm_allowed() and not BRAIN.is_shortcut(text):
+                self._send_json(409, {"ok": False, "error": "modo jogo: o LLM está descarregado"})
                 return
             threading.Thread(target=process_turn, args=(text,), daemon=True).start()
             self._send_json(200, {"ok": True})
@@ -522,9 +698,29 @@ def _free_port() -> int:
     forced = os.environ.get("JARVIS_PORT")
     if forced:
         return int(forced)
+    # Porta conhecida sempre que der: é por ela que abrir o atalho de novo acha o JARVIS que já está rodando.
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", BACKGROUND_PORT))
+            return BACKGROUND_PORT
+        except OSError:
+            pass
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+BACKGROUND_PORT = 8765
+
+
+def _background_url() -> str | None:
+    import urllib.request
+    url = f"http://127.0.0.1:{BACKGROUND_PORT}/"
+    try:
+        with urllib.request.urlopen(url + "api/link/status", timeout=1) as r:
+            return url if "enabled" in json.loads(r.read(100_000)) else None
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def _open_in_app_window(url: str) -> bool:
@@ -594,7 +790,7 @@ def _prewarm_tts() -> None:
         print(f"[{ASSISTANT_NAME}] aquecendo XTTS-v2 em background ...")
         tts_engine.ENGINE.warmup()
         print(f"[{ASSISTANT_NAME}] XTTS-v2 pronto em {time.time() - t0:.1f}s "
-              f"(device={tts_engine.ENGINE._device}, speaker={tts_engine.ENGINE._speaker}).")
+              f"(device={tts_engine.ENGINE.status['device']}).")
     except Exception as e:  # noqa: BLE001
         print(f"[{ASSISTANT_NAME}] prewarm TTS falhou: {e}")
 
@@ -608,11 +804,21 @@ def _prewarm_llm() -> None:
         for _ in BRAIN._stream_chat(warm):  # mesmas opções das perguntas reais
             pass
         print(f"[{ASSISTANT_NAME}] modelo {BRAIN.model} carregado em {time.time() - t0:.1f}s.")
+        if not LINK.modes.llm_allowed():  # entrou no modo jogo durante a carga
+            LINK.core.llm_unload()
     except Exception as e:  # noqa: BLE001
         print(f"[{ASSISTANT_NAME}] prewarm do LLM falhou: {e}")
 
 
 def main() -> int:
+    # Já há um JARVIS em segundo plano (início com o Windows)? Abre a janela dele: um segundo
+    # Core ficaria sem as portas do celular.
+    if not os.environ.get("JARVIS_PORT"):
+        running = _background_url()
+        if running:
+            print(f"[{ASSISTANT_NAME}] já está rodando em {running}")
+            return 0 if _open_in_app_window(running) else 1
+
     # Garante que o Ollama está no ar antes de qualquer coisa
     _ensure_ollama_running()
 
@@ -626,18 +832,22 @@ def main() -> int:
     # Aquece o TTS em paralelo — não bloqueia o boot do servidor.
     if os.environ.get("JARVIS_TTS_PREWARM", "1") != "0":
         threading.Thread(target=_prewarm_tts, daemon=True, name="TTSPrewarm").start()
-    threading.Thread(target=_prewarm_llm, daemon=True, name="LLMPrewarm").start()
+    if os.environ.get("JARVIS_LLM_PREWARM", "1") != "0":
+        threading.Thread(target=_prewarm_llm, daemon=True, name="LLMPrewarm").start()
+
+    try:
+        LINK.start()  # desligado por padrão; JARVIS_LINK=usb ou lan
+    except Exception as e:  # noqa: BLE001 — o HUD desktop sobe mesmo se o Link falhar
+        print(f"[{ASSISTANT_NAME}] JARVIS Link não iniciou: {e}")
 
     url = f"http://127.0.0.1:{port}/"
     print(f"[{ASSISTANT_NAME}] servidor iniciado em {url}")
 
-    clap_listener: ClapListener | None = None
+    global _CLAP_WANTED
     if CLAP_ENABLED:
-        clap_listener = ClapListener(
-            on_double_clap=lambda: BUS.publish({"type": "wake", "message": _greeting()})
-        )
-        if clap_listener.available():
-            clap_listener.start()
+        _CLAP_WANTED = True
+        _set_clap(LINK.modes.mode != "gaming")
+        if _CLAP:
             print(f"[{ASSISTANT_NAME}] clap detector ativo (bata 2 palmas pra cumprimentar).")
         else:
             print(f"[{ASSISTANT_NAME}] sounddevice indisponível — clap detector desativado.")
@@ -657,8 +867,10 @@ def main() -> int:
     except KeyboardInterrupt:
         print(f"\n[{ASSISTANT_NAME}] encerrando...")
     finally:
-        if clap_listener:
-            clap_listener.stop()
+        _set_clap(False)
+        LINK.stop()
+        if tts_engine:
+            tts_engine.ENGINE.unload()
         server.shutdown()
     return 0
 

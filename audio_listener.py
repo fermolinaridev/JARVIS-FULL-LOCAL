@@ -1,11 +1,14 @@
-"""Detector de palmas em background usando sounddevice + numpy."""
+"""Detector de palmas em background com sounddevice.
+
+Sem numpy de propósito: só importá-lo reserva ~380 MB, e o Core precisa ser leve no modo jogo.
+"""
 from __future__ import annotations
 
+import math
 import threading
 import time
+from array import array
 from typing import Callable
-
-import numpy as np
 
 try:
     import sounddevice as sd
@@ -50,7 +53,7 @@ class ClapListener:
     def _run(self) -> None:
         block_size = 1024
         try:
-            with sd.InputStream(
+            with sd.RawInputStream(
                 channels=1,
                 samplerate=CLAP_SAMPLE_RATE,
                 blocksize=block_size,
@@ -63,16 +66,17 @@ class ClapListener:
             print(f"[clap-listener] desativado: {e}")
 
     def _callback(self, indata, frames, time_info, status):
-        # RMS do bloco
-        block = indata[:, 0] if indata.ndim > 1 else indata
-        rms = float(np.sqrt(np.mean(block ** 2)))
+        block = array("f", bytes(indata))  # mono, float32
+        if not block:
+            return
         # Pico instantâneo
-        peak = float(np.max(np.abs(block)))
+        peak = max(max(block), -min(block))
 
         # Heurística simples de palma: pico curto e alto, com energia pontual
         # (palmas têm transientes muito agudos, RMS alto + peak/RMS alto).
         if peak < CLAP_THRESHOLD:
             return
+        rms = math.sqrt(sum(x * x for x in block) / len(block))  # só depois do pico: é a parte cara
         if rms < CLAP_THRESHOLD * 0.35:
             return
 

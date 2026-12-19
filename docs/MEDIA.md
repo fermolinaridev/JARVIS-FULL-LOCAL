@@ -29,7 +29,9 @@ Estado em 2026-12-18. Código: `link/media.py`, `link/media_sessions.ps1`, `andr
 
 ## Spotify e streaming
 
-- Botão **ABRIR SPOTIFY** só abre o app oficial instalado no aparelho.
+- **Spotify no celular** (atalho na tela inicial e cartão na página MÍDIA): abre o app oficial; anterior, tocar/pausar e próxima mandam a
+  tecla de mídia do Android, como um fone, **só pelo toque**. Se "tocar" não acordar nenhum app em 4 s, o Spotify é aberto. Não usa a API do Spotify.
+- Voz: "abre o Spotify" só abre o app (no celular se o PC estiver fora ou se disser "no celular"). "Toca música" sem arquivos no aparelho também o abre.
 - Não há controle **por voz** do Spotify (nem de outros serviços): pedidos com "spotify", "youtube", "PC" ou
   "computador" nunca são tratados pelo player local, e o Media Center não ganhou comandos de voz para eles.
 - Nada de conteúdo de streaming vai para modelos de IA.

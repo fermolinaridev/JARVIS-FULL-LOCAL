@@ -21,8 +21,12 @@ import net.jarvis.os.local.LocalCommands
 import net.jarvis.os.local.LocalNotes
 import net.jarvis.os.local.LocalStore
 import net.jarvis.os.local.LocalPlayer
+import net.jarvis.os.local.LocalWeather
 import net.jarvis.os.local.Reminder
 import net.jarvis.os.local.WakeOnLan
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -40,7 +44,23 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "jarvis-io").apply { isDaemon = true } }
     private val speaker = Speaker(context.cacheDir, java.io.File(context.filesDir, "voice")) { speaking ->
         emit("speaking", JSONObject().put("on", speaking))
+        duck(speaking)
     }
+
+    // A música (Spotify ou player local) abaixa enquanto o JARVIS fala e volta depois.
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val duckRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setOnAudioFocusChangeListener { }
+        .build()
+
+    private fun duck(on: Boolean) {
+        runCatching { if (on) audioManager.requestAudioFocus(duckRequest) else audioManager.abandonAudioFocusRequest(duckRequest) }
+    }
+
+    /** Abre o app do Spotify neste aparelho. Preenchido pela Activity; false = não instalado. */
+    var openSpotify: () -> Boolean = { false }
 
     @Volatile private var pairing: Pairing? = null
     @Volatile private var client: LinkClient? = null
@@ -85,6 +105,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         val p = store.load()
         if (p == null) {
             emit("needs_pairing", JSONObject())
+            refreshHome()
             return
         }
         connect(p)
@@ -129,6 +150,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     private fun emitLink(s: LinkState, transport: String?) {
         emit("link", JSONObject().put("state", s.name).put("transport", transport ?: JSONObject.NULL))
+        if (s == LinkState.OFFLINE || s == LinkState.RECONNECTING) refreshHome() // o clima passa a vir do próprio celular
     }
 
     private fun refresh() {
@@ -155,6 +177,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             )
             st.optJSONObject("lan")?.let { learnLan(it.optInt("port"), it.optJSONArray("hosts") ?: JSONArray()) }
             syncNotes(c)
+            syncWeatherCity(c)
             loadHome()
         } catch (_: Unreachable) {
             // estado OFFLINE já emitido pelo cliente
@@ -317,6 +340,9 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             }
             is LocalCommand.SetMode -> setMode(cmd.mode)
             is LocalCommand.Music -> music(cmd.op, cmd.query, speak = true)
+            is LocalCommand.Weather -> io.execute { weather(cmd) }
+            LocalCommand.OpenSpotify ->
+                if (openSpotify()) localReply(VoiceLibrary.OPENING_SPOTIFY) else localReply(VoiceLibrary.NO_SPOTIFY)
             LocalCommand.WakePc -> wakePc()
             is LocalCommand.Night -> emit("night", JSONObject().put("on", cmd.on))
             LocalCommand.TellTime -> {
@@ -430,7 +456,8 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             when (op) {
                 "play" -> {
                     val n = player.playQuery(query, shuffle = query.isEmpty())
-                    if (speak) localReply(
+                    if (speak && n == 0 && query.isEmpty() && openSpotify()) localReply(VoiceLibrary.NO_MUSIC_SPOTIFY)
+                    else if (speak) localReply(
                         if (n == 0) (if (query.isEmpty()) "Não encontrei músicas no aparelho, senhor." else "Não encontrei $query no aparelho, senhor.")
                         else if (query.isEmpty()) "Tocando suas músicas, senhor." else "Tocando $query, senhor.",
                     )
@@ -489,8 +516,17 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     /** Dados do Command Center que vêm do Core. Cada parte falha sozinha. */
     fun loadHome() {
-        val c = client ?: return
-        if (!coreOnline()) return
+        val c = client
+        if (c == null || !coreOnline()) {
+            // sem internet, cada tentativa segura a fila por segundos: uma por minuto basta
+            if (System.currentTimeMillis() - weatherFailedAt < 60_000) return
+            try {
+                phoneWeather()?.let { emit("home", JSONObject().put("weather", it)) }
+            } catch (_: Exception) {
+                weatherFailedAt = System.currentTimeMillis()
+            }
+            return
+        }
         val out = JSONObject()
         val now = System.currentTimeMillis()
         runCatching { c.getJson("/api/v1/modes") }.getOrNull()?.let { out.put("modes", it) }
@@ -505,21 +541,85 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             localPrefs.edit().putString("power", it.toString()).apply()
             out.put("power", it)
         }
-        out.optJSONObject("weather")?.takeIf { it.optBoolean("ok") && it.optBoolean("configured") }?.let {
-            localPrefs.edit().putString("weather", it.toString()).apply()
-        }
+        val w = out.optJSONObject("weather")
+        if (w != null && w.optBoolean("ok") && w.optBoolean("configured")) saveWeather(w)
+        else if (w == null || !w.optBoolean("ok")) runCatching { phoneWeather() }.getOrNull()?.let { out.put("weather", it) }
         emit("home", out)
     }
 
-    fun refreshHome() = io.execute { loadHome() }
+    fun refreshHome() { runCatching { io.execute { loadHome() } } } // depois do shutdown não há o que fazer
 
-    /** Troca a cidade padrão do clima no Core. O HUD recebe "weather_city" com o resultado. */
+    // -- clima direto do celular (o PC desligado não faz falta)
+
+    private val directWeather = LocalWeather()
+    @Volatile private var weatherFailedAt = 0L
+
+    private fun saveWeather(w: JSONObject) = localPrefs.edit().putString("weather", w.toString()).apply()
+
+    /** Clima da cidade padrão pela internet do celular, no máximo a cada 20 min. Null = cidade desconhecida. */
+    private fun phoneWeather(): JSONObject? {
+        val last = offlineCache().optJSONObject("weather") ?: return null
+        if (last.optBoolean("ok") && System.currentTimeMillis() - last.optLong("read_at") in 0..20 * 60_000L) return last
+        val city = if (last.has("lat") && last.has("lon"))
+            LocalWeather.City(last.getDouble("lat"), last.getDouble("lon"), last.optString("place"), last.optString("region"))
+        else directWeather.find(last.optString("place")) ?: return null
+        return directWeather.forecast(city).also(::saveWeather)
+    }
+
+    /** Cidade nova escolhida sem o PC: vale já no celular e vai para o Core quando ele voltar. */
+    private fun setPhoneCity(name: String): JSONObject? {
+        val city = directWeather.find(name) ?: return null
+        val w = directWeather.forecast(city)
+        saveWeather(w)
+        localPrefs.edit().putString("weather_city_pending", listOf(city.name, city.region).filter { it.isNotEmpty() }.joinToString(", ")).apply()
+        return w
+    }
+
+    private fun syncWeatherCity(c: LinkClient) {
+        val name = localPrefs.getString("weather_city_pending", null) ?: return
+        if (runCatching { c.setWeatherCity(name) }.isSuccess) localPrefs.edit().remove("weather_city_pending").apply()
+    }
+
+    private fun weather(cmd: LocalCommand.Weather) {
+        var place = ""
+        val parts = try {
+            if (cmd.set) {
+                val w = setPhoneCity(cmd.city)
+                if (w == null) listOf(LocalWeather.NO_CITY)
+                else { emit("home", JSONObject().put("weather", w)); listOf(LocalWeather.CITY_SET) }
+            } else {
+                val w = if (cmd.city.isEmpty()) phoneWeather()
+                else directWeather.find(cmd.city)?.let { directWeather.forecast(it) }
+                if (w == null) listOf(LocalWeather.NO_CITY)
+                else {
+                    place = "Em " + listOf(w.optString("place"), w.optString("region")).filter { it.isNotEmpty() }.distinct().joinToString(", ") + ": "
+                    LocalWeather.describe(w, cmd.day)
+                }
+            }
+        } catch (e: Exception) { // sem internet ou serviço fora: nunca repete leitura velha como se fosse atual
+            Log.w("JarvisLocal", "clima direto falhou: ${e.javaClass.simpleName}")
+            listOf(LocalWeather.NO_INTERNET)
+        }
+        val text = place + parts.joinToString(" ")
+        emit("local", JSONObject().put("text", text))
+        if (voiceEnabled) speaker.speakStored(parts)
+    }
+
+    /** Troca a cidade padrão do clima no Core ou, sem ele, no celular. O HUD recebe "weather_city" com o resultado. */
     fun setWeatherCity(city: String) {
         val name = city.trim().take(80)
         if (name.length < 2) return
         val c = client
         if (c == null || !coreOnline()) {
-            emit("weather_city", JSONObject().put("ok", false).put("message", "O PC está fora do ar: a busca da cidade passa por ele."))
+            io.execute {
+                val out = try {
+                    setPhoneCity(name)?.let { JSONObject().put("ok", true).put("weather", it) }
+                        ?: JSONObject().put("ok", false).put("message", "Não encontrei essa cidade.")
+                } catch (_: Exception) {
+                    JSONObject().put("ok", false).put("message", "O celular está sem internet.")
+                }
+                emit("weather_city", out)
+            }
             return
         }
         io.execute {

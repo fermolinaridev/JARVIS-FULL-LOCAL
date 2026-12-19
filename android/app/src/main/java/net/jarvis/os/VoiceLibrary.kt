@@ -1,5 +1,6 @@
 package net.jarvis.os
 
+import net.jarvis.os.local.LocalWeather
 import java.io.File
 import java.security.MessageDigest
 
@@ -41,7 +42,12 @@ object VoiceLibrary {
     const val BOOTING = "Iniciando o computador."
     const val PC_ONLINE = "Computador operacional."
 
-    val PHRASES: List<String> = listOf(
+    const val OPENING_SPOTIFY = "Abrindo o Spotify, senhor."
+    const val NO_MUSIC_SPOTIFY = "Não há músicas no aparelho, senhor. Abrindo o Spotify."
+    const val NO_SPOTIFY = "O Spotify não está instalado no celular, senhor."
+
+    val PHRASES: List<String> = LocalWeather.PHRASES + listOf(
+        OPENING_SPOTIFY, NO_MUSIC_SPOTIFY, NO_SPOTIFY,
         AT_YOUR_SERVICE, NOTE_SAVED, NO_NOTES, NO_TIMERS, NO_TIMERS_TO_CANCEL, NO_ALARMS_TO_CANCEL,
         TIMER_CANCELLED, ALARM_CANCELLED, TIME_UP, CORE_OFFLINE, CORE_FAILED,
         MODE_FAILED, MODE_BLOCKS_LLM, BOOTING, PC_ONLINE, DEV_ATTENTION, WOL_NO_MAC, WOL_NO_NET, WOL_TIMEOUT,

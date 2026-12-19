@@ -199,7 +199,8 @@ class WeatherService:
                     "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
                     "forecast_days": 7,
                 })
-                data = self._parse(raw, name)
+                # lat/lon vão ao celular para ele consultar a mesma cidade com o PC desligado
+                data = {**self._parse(raw, name), "lat": lat, "lon": lon}
             except Exception as e:  # noqa: BLE001
                 stale = hit[1].get("stale", hit[1]) if hit else None
                 data = {"ok": False, "configured": True, "message": f"clima indisponível: {type(e).__name__}",

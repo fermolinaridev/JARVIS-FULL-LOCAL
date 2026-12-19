@@ -41,6 +41,12 @@ class Speaker(
         parts.forEach(::enqueue)
     }
 
+    /** Com o PC fora: fala, em ordem, só as frases que o aparelho já tem guardadas. */
+    fun speakStored(parts: List<String>) {
+        stop()
+        parts.filter { VoiceLibrary.fileFor(voiceDir, it).isFile }.forEach(::enqueue)
+    }
+
     /** Acrescenta uma frase à fala atual (resposta chegando aos poucos). */
     fun enqueue(sentence: String) {
         texts.offer(generation to sentence)

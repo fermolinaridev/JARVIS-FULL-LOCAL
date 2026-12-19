@@ -19,6 +19,16 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
    **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
 
+## Clima e Spotify sem o PC, app 1.5.0 (2026-12-19)
+
+Com o Core fora, o A20 consulta o Open-Meteo direto pelo Wi-Fi (`local/LocalWeather.kt`): cartão, previsão, perguntas de qualquer cidade
+e troca da cidade padrão, que vai para o Core quando ele volta. A resposta é falada com frases guardadas na voz do JARVIS (177 no
+total); o nome da cidade só aparece no texto. Spotify: atalho na tela inicial, "abre o Spotify" e botões de toque que mandam a tecla de mídia do
+Android; sem o PC, as teclas de mídia da tela inicial e do assistente passam a ser do celular. A música abaixa enquanto o JARVIS fala.
+`minSdk` passou de 24 para 26.
+Testado no A20 com o Core parado: clima (Jundiaí e Santos), troca de cidade, abrir o Spotify, volume. **Não testado:** tocar/pausar/pular no
+Spotify e a música abaixando, porque o app do celular ainda está sem login.
+
 ## Voz na placa de vídeo, app 1.4.0 (2026-12-19)
 
 O usuário achou a voz em CPU pior e lenta. Agora: `JARVIS_TTS_DEVICE=auto` (CUDA se houver); o Core carrega a voz ao
@@ -89,7 +99,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.4.2). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.5.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 

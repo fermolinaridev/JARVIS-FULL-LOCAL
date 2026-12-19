@@ -403,6 +403,7 @@
         <button class="sc" data-go="game"><span data-icon="game"></span>JOGO</button>
         <button class="sc" data-go="dev"><span data-icon="code"></span>DEV</button>
         <button class="sc" data-go="media"><span data-icon="music"></span>MÍDIA</button>
+        <button class="sc" id="sc-spotify" style="display:none"><span data-icon="music"></span>SPOTIFY</button>
         <button class="sc" data-go="night"><span data-icon="moon"></span>NOITE</button>
         <button class="sc" data-go="notes"><span data-icon="note"></span>NOTAS</button>
         <button class="sc" data-go="menu"><span data-icon="menu"></span>MENU</button>
@@ -497,7 +498,19 @@
         </div>
         <div class="sub" id="pm-out" style="margin-top:4px"></div>
         <small id="pm-note" style="color:var(--text-dim);font-size:11px"></small></div>
-      <div class="card"><div class="hd"><span>NESTE APARELHO</span><span id="lp-count"></span></div>
+      <div class="card" id="sp-card" style="display:none"><div class="hd"><span>SPOTIFY NO CELULAR</span><span id="sp-state"></span></div>
+        <div class="np-sub">continua de onde parou, sem precisar do PC</div>
+        <div class="mctl">
+          <button data-ph="prev" data-icon="prev" aria-label="Anterior"></button>
+          <button data-ph="toggle" class="main" data-icon="playpause" aria-label="Tocar ou pausar"></button>
+          <button data-ph="next" data-icon="next" aria-label="Próxima"></button>
+        </div>
+        <div class="mctl">
+          <button data-ph="voldown" data-icon="voldown" aria-label="Baixar volume do celular"></button>
+          <button id="sp-open">ABRIR</button>
+          <button data-ph="volup" data-icon="volup" aria-label="Aumentar volume do celular"></button>
+        </div></div>
+      <div class="card"><div class="hd"><span>MÚSICAS DO APARELHO</span><span id="lp-count"></span></div>
         <div class="np-title" id="lp-title">—</div>
         <div class="np-sub" id="lp-sub">toque numa música ou diga "tocar música no celular"</div>
         <div class="bar"><i id="lp-bar"></i></div>
@@ -513,7 +526,6 @@
         <div id="lp-list"></div></div>
     </div>
     <div class="dock">
-      <button id="m-spotify" class="btn" style="display:none">ABRIR SPOTIFY</button>
       <button id="m-assist" class="btn">ASSISTENTE</button>
     </div>
   </section>
@@ -780,9 +792,9 @@
     var send = $('send');
     if (S.busy || S.speaking) { send.textContent = 'PARAR'; send.className = 'btn danger'; send.disabled = false; }
     else { send.textContent = 'ENVIAR'; send.className = 'btn'; send.disabled = false; }
-    $('input').placeholder = online() ? 'Fale com o JARVIS…' : 'Offline: timer, alarme, nota, hora…';
+    $('input').placeholder = online() ? 'Fale com o JARVIS…' : 'Sem o PC: clima, timer, alarme, nota, hora…';
     var q = document.querySelectorAll('.q');
-    for (var i = 0; i < q.length; i++) q[i].disabled = !online();
+    for (var i = 0; i < q.length; i++) q[i].disabled = !online() && !phoneKey(q[i]);
     $('voice-btn').textContent = 'VOZ: ' + (S.voice ? 'LIGADA' : 'DESLIGADA');
     $('menu-info').textContent = S.info.device
       ? (S.info.device + ' · Core ' + (S.info.core || '') + ' · ' + (S.info.model || 'LLM ?') +
@@ -898,6 +910,10 @@
   }, 2000);
   function overlayOpenAny() { return document.querySelectorAll('.overlay.show').length > 0; }
 
+  // sem o PC, as teclas de mídia da tela inicial e do assistente controlam o som do próprio celular
+  var PHONE_KEY = { 'media.previous': 'prev', 'media.play_pause': 'toggle', 'media.next': 'next', 'volume.down': 'voldown', 'volume.up': 'volup' };
+  function phoneKey(b) { return b.closest('#page-media') ? null : (PHONE_KEY || {})[b.getAttribute('data-a')]; }
+
   // -- Command Center
   S.modes = null; S.weather = null; S.agenda = null; S.battery = null; S.mode = null; S.modeBusy = null;
   var MODE_LABEL = { normal: 'NORMAL', developer: 'DESENVOLVEDOR', gaming: 'JOGO', standby: 'STANDBY', research: 'PESQUISA' };
@@ -905,7 +921,7 @@
     // clima
     var off = !online(), w = S.weather, tw = $('t-weather');
     if (off && (!w || w.ok === false)) w = cached('weather') || w;
-    if (off && !w) { tw.className = 'tile na'; $('w-temp').textContent = 'indisponível'; $('w-desc').textContent = 'vem pelo PC'; }
+    if (off && !w) { tw.className = 'tile na'; $('w-temp').textContent = 'sem cidade'; $('w-desc').textContent = 'toque para escolher'; }
     else if (w && w.configured === false) { tw.className = 'tile na'; $('w-temp').textContent = 'não configurado'; $('w-desc').textContent = 'toque para escolher a cidade'; }
     else if (w && w.ok === false) { tw.className = 'tile na'; $('w-temp').textContent = 'indisponível'; $('w-desc').textContent = w.message || ''; }
     else if (w) {
@@ -915,7 +931,7 @@
       $('w-desc').textContent = (w.description || '') + (d0.min_c != null ? '  ' + n(d0.min_c, '°', 0) + ' / ' + n(d0.max_c, '°', 0) : '') +
         (d0.rain_percent != null ? '  · chuva ' + d0.rain_percent + '%' : '');
       $('w-place').textContent = (w.place || '').toUpperCase();
-      if (off) { tw.className = 'tile na'; $('w-desc').textContent += ' · ' + readAt(w); }
+      if (off && !fresh(w)) { tw.className = 'tile na'; $('w-desc').textContent += ' · ' + readAt(w); }
     }
     // computador e IA
     var l = LINK_LABEL[S.link] || [S.link, ''];
@@ -982,6 +998,8 @@
   }
   // última leitura guardada no aparelho; sempre mostrada com a hora em que foi feita
   function cached(kind) { try { return JSON.parse(B.offlineCache())[kind] || null; } catch (e) { return null; } }
+  // lido há menos de 30 min é atual, venha do PC ou do próprio celular
+  function fresh(o) { return !!(o && o.read_at && Date.now() - o.read_at < 30 * 60000); }
   function readAt(o) { return 'última leitura' + (o && o.read_at ? ' ' + fmtAlarm(o.read_at) : ''); }
   function today(days) {
     var t = new Date(), k = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate());
@@ -1007,7 +1025,7 @@
     $('wx-title').textContent = 'CLIMA' + (w && w.place ? ' · ' + w.place.toUpperCase() : '');
     if (!w) { $('wx-now').textContent = 'Escolha a cidade para ver o clima.'; return; }
     $('wx-now').textContent = n(w.temperature_c, '°C', 0) + ' · ' + (w.description || '') + ' · sensação ' + n(w.feels_like_c, '°', 0) +
-      ' · umidade ' + n(w.humidity_percent, '%', 0) + ' · vento ' + n(w.wind_kmh, ' km/h', 0) + (online() ? '' : ' (' + readAt(w) + ')');
+      ' · umidade ' + n(w.humidity_percent, '%', 0) + ' · vento ' + n(w.wind_kmh, ' km/h', 0) + (online() || fresh(w) ? '' : ' (' + readAt(w) + ')');
     var td = new Date(), t0 = new Date(td.getFullYear(), td.getMonth(), td.getDate()).getTime();
     (w.days || []).forEach(function (d) {
       var p = String(d.date).split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]), i = Math.round((dt - t0) / 86400000);
@@ -1069,7 +1087,7 @@
   $('t-pc').onclick = function () { if (!online() && confirm('Ligar o computador pela rede (Wake-on-LAN)?')) B.wakePc(); };
   $('h-talk').onclick = function () { go('assistant'); setTimeout(function () { $('input').focus(); }, 50); };
   $('h-mic').onclick = function () { go('assistant', { auto: true }); $('mic-btn').onclick(); };
-  setInterval(function () { if (NAV.page === 'home' && online()) B.refreshHome(); }, 10 * 60000);
+  setInterval(function () { if (NAV.page === 'home' || NAV.page === 'night') B.refreshHome(); }, 10 * 60000);
   setInterval(function () { if (NAV.page === 'home' && S.clock && S.clock.length) drawHome(); }, 1000);
 
   // -- Night Mode (autônomo: só dados locais e o que ficou guardado do PC)
@@ -1092,7 +1110,7 @@
     $('n-timers').textContent = tm.map(function (x) { return '⏱ ' + fmtLeft(x.at - Date.now()); }).join('   ');
     var w = S.weather && S.weather.ok !== false && S.weather.configured ? S.weather : null;
     if (!w) { try { w = JSON.parse(B.offlineCache()).weather; } catch (e) {} }
-    $('n-weather').textContent = w && w.temperature_c != null ? Math.round(w.temperature_c) + '° ' + (w.description || '') + (online() ? '' : ' (última leitura)') : '';
+    $('n-weather').textContent = w && w.temperature_c != null ? Math.round(w.temperature_c) + '° ' + (w.description || '') + (online() || fresh(w) ? '' : ' (última leitura)') : '';
     var b = S.battery;
     $('n-batt').textContent = (S.wake === 'on' ? '● diga Jarvis · ' : '') + (b && b.percent != null ? 'bateria ' + b.percent + '%' + (b.charging ? ' · carregando' : '') : '');
     $('n-pc').textContent = online() ? 'PC ligado · JARVIS completo' : 'PC fora do ar · JARVIS local: timers, alarmes, notas, música';
@@ -1325,15 +1343,21 @@
   var lpb = document.querySelectorAll('[data-lp]');
   for (var li = 0; li < lpb.length; li++) lpb[li].onclick = function () { B.music(this.getAttribute('data-lp')); };
   $('m-assist').onclick = function () { go('assistant'); };
-  $('m-spotify').onclick = function () { B.openSpotify(); };
+  $('sp-open').onclick = $('sc-spotify').onclick = function () { B.openSpotify(); };
+  if (B.hasSpotify()) { $('sc-spotify').style.display = ''; $('sp-card').style.display = ''; }
+  function drawPhone() { $('sp-state').textContent = B.phoneMediaActive() ? 'TOCANDO' : ''; }
+  var phb = document.querySelectorAll('[data-ph]');
+  for (var hi = 0; hi < phb.length; hi++) phb[hi].onclick = function () {
+    B.phoneMedia(this.getAttribute('data-ph')); setTimeout(drawPhone, 1200);
+  };
   setInterval(function () {
     if (NAV.page !== 'media' || ambient) return;
-    drawPcMedia(); if (S.lp && S.lp.playing) drawLp();
+    drawPcMedia(); drawPhone(); if (S.lp && S.lp.playing) drawLp();
   }, 1000);
   function enterMedia() {
     try { S.lp = JSON.parse(B.playerState()); S.lpAt = Date.now(); } catch (e) {}
     drawLp(); drawLibrary(); drawPcMedia();
-    $('m-spotify').style.display = B.hasSpotify() ? '' : 'none';
+    drawPhone();
   }
 
   // -- Development Center
@@ -1640,6 +1664,8 @@
   $('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
   var q = document.querySelectorAll('.q');
   for (var i = 0; i < q.length; i++) q[i].onclick = function () {
+    var ph = phoneKey(this);
+    if (!online() && ph) { B.phoneMedia(ph); return; }
     B.action(this.getAttribute('data-a'), this.getAttribute('data-p') || '{}');
   };
   $('pair-go').onclick = function () { $('pair-err').textContent = 'Procurando o Core pelo USB…'; B.pairCode($('pair-code').value); };

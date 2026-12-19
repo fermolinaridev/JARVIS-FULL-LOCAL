@@ -38,7 +38,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 
 ## Fase 3 — Base Android (MVP em 2026-12-18)
 
-- [x] Projeto Kotlin `android/` (pacote `net.jarvis.os`), Gradle wrapper 9.4.1, AGP 9.2.1, minSdk 24, sem AndroidX
+- [x] Projeto Kotlin `android/` (pacote `net.jarvis.os`), Gradle wrapper 9.4.1, AGP 9.2.1, minSdk 26, sem AndroidX
 - [x] WebView só com `file:///android_asset/hud/` (CSP, navegação e rede bloqueadas); HUD Lite com a paleta do desktop
 - [x] Porta do `link_client.py` para Kotlin (`link/LinkClient.kt`): estados, pin no handshake, failover, idempotência; SSE com retomada e backoff (`EventStream.kt`)
 - [x] Ponte JS↔Kotlin estreita (`MainActivity.Bridge`): só comandos de alto nível; token e pin nunca vão para a WebView

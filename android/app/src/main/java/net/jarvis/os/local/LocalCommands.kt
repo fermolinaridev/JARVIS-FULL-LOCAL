@@ -20,6 +20,10 @@ sealed class LocalCommand {
     data class SetMode(val mode: String) : LocalCommand()
     /** Player local do aparelho: op = play (query opcional), folder (playlist = pasta), pause, resume, next, prev, stop. */
     data class Music(val op: String, val query: String = "") : LocalCommand()
+    /** Clima direto do celular (só com o PC fora). Cidade vazia = a padrão; [set] troca a padrão. */
+    data class Weather(val city: String, val day: String, val set: Boolean = false) : LocalCommand()
+    /** Só abre o app oficial do Spotify neste aparelho; não escolhe nem controla músicas. */
+    object OpenSpotify : LocalCommand()
     /** Wake-on-LAN: ligar o computador pelo Wi-Fi (funciona com o PC desligado). */
     object WakePc : LocalCommand()
     /** Abrir (true) ou sair (false) do Night Mode. */
@@ -122,6 +126,10 @@ object LocalCommands {
         val t = words2digits(normalize(raw)).replace(Regex("^jarvis[,!.:]?\\s+"), "").trim()
         if (t.isEmpty() || t.length > 200) return null
 
+        // com o PC ligado, "abre o Spotify" continua sendo no PC, a menos que diga "no celular"
+        Regex("^(abrir?|abra|abre) (o |a )?spotify( $HERE)?$").find(t)?.let {
+            return if (!coreOnline || it.groupValues[3].isNotEmpty()) LocalCommand.OpenSpotify else null
+        }
         parseMusic(t)?.let { return it }
         Reminder.parse(raw)?.let { return it }
 
@@ -175,6 +183,7 @@ object LocalCommands {
             return LocalCommand.TellTime
 
         if (!coreOnline) {
+            LocalWeather.parse(normalize(raw).replace(Regex("^jarvis[,!.:]?\\s+"), ""))?.let { return it }
             // casa no texto original para guardar a nota com acentos e maiúsculas
             NOTE.find(raw.trim())?.let { return LocalCommand.AddNote(it.groupValues[3].trim().take(500)) }
             if (Regex("^(minhas notas|ler notas|listar notas|mostrar notas|quais (sao )?(as )?(minhas )?notas)$").matches(t))

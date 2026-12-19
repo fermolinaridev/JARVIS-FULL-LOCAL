@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
+import android.view.KeyEvent
 import android.os.BatteryManager
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -93,6 +95,7 @@ class MainActivity : Activity() {
             deliver(type, data)
             if (type == "speaking") runOnUiThread { speaking = data.optBoolean("on"); syncWake() }
         }
+        controller.openSpotify = ::launchSpotify
         controller.hasAudioPermission = { audioGranted() }
         controller.requestNotifications = {
             if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
@@ -110,6 +113,36 @@ class MainActivity : Activity() {
         handleIntent(intent)
         watchNetwork()
         registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }
+
+    private fun launchSpotify(): Boolean {
+        val i = packageManager.getLaunchIntentForPackage("com.spotify.music") ?: return false
+        runOnUiThread { runCatching { startActivity(i) } }
+        return true
+    }
+
+    private fun audioManager() = getSystemService(AudioManager::class.java)
+
+    /**
+     * Manda a tecla de mídia do Android, igual a um fone: quem recebe é o app que tocou por último.
+     * Se "tocar" não acordar ninguém, abre o Spotify.
+     */
+    private fun mediaKey(cmd: String) {
+        val am = audioManager()
+        val key = when (cmd) {
+            "toggle" -> if (am.isMusicActive) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "volup", "voldown" -> {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                    if (cmd == "volup") AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                return
+            }
+            else -> return
+        }
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        if (key == KeyEvent.KEYCODE_MEDIA_PLAY) web.postDelayed({ if (resumed && !am.isMusicActive) launchSpotify() }, 4000)
     }
 
     /** Bateria por evento nativo do Android (sem polling). */
@@ -495,9 +528,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun pcMedia(cmd: String) = controller.pcMedia(cmd)
         @JavascriptInterface fun hasSpotify(): Boolean = packageManager.getLaunchIntentForPackage("com.spotify.music") != null
         /** Só abre o app oficial do Spotify no aparelho; nenhum controle por voz dele. */
-        @JavascriptInterface fun openSpotify() = runOnUiThread {
-            packageManager.getLaunchIntentForPackage("com.spotify.music")?.let { runCatching { startActivity(it) } }
-        }
+        @JavascriptInterface fun openSpotify() { launchSpotify() }
+        @JavascriptInterface fun phoneMediaActive(): Boolean = audioManager().isMusicActive
+        /** Botões de mídia do aparelho, só pelo toque. */
+        @JavascriptInterface fun phoneMedia(cmd: String) = runOnUiThread { mediaKey(cmd) }
         @JavascriptInterface fun gameControl(op: String, arg: String) = controller.gameControl(op, arg)
         @JavascriptInterface fun gameStatus() = controller.gameStatus()
 

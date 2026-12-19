@@ -85,5 +85,15 @@ class Memory:
             return True
         return False
 
+    def session(self) -> "Memory":
+        """Outra conversa com os mesmos fatos: histórico próprio, fatos e arquivo
+        compartilhados (o mesmo dict). Usado por dispositivo no JARVIS Link, para
+        uma conversa não vazar para a outra."""
+        other = object.__new__(Memory)
+        other.history = []
+        other.max_history = self.max_history
+        other.facts = self.facts
+        return other
+
     def reset_history(self) -> None:
         self.history.clear()

@@ -16,8 +16,13 @@ import ollama
 import requests
 
 from config import KEEP_ALIVE, MAX_TOOL_ITERATIONS, MODEL_NAME, NUM_CTX, OLLAMA_HOST, SYSTEM_PROMPT, THINK, USER_TITLE
+from link.hardware import parse as parse_hardware
+from link.weather import parse_request
 from memory import Memory
 from tools import TOOL_SCHEMAS, call_tool
+
+# Modo desenvolvedor (link/modes.py) mantém o modelo residente por mais tempo.
+KEEP_ALIVE_OVERRIDE: str | None = None
 
 
 def _to_dict(obj: Any) -> Any:
@@ -76,7 +81,7 @@ class Brain:
                 # Sem "thinking": o raciocínio oculto do qwen3 custava ~30 s
                 # antes da primeira palavra (JARVIS_THINK=1 religa).
                 think=THINK,
-                keep_alive=KEEP_ALIVE,
+                keep_alive=KEEP_ALIVE_OVERRIDE or KEEP_ALIVE,
             )
         except Exception as e:
             raise RuntimeError(f"falha ao consultar Ollama: {e}") from e
@@ -96,6 +101,37 @@ class Brain:
                    .replace("í", "i") \
                    .replace("ó", "o").replace("ô", "o").replace("õ", "o") \
                    .replace("ú", "u").replace("ç", "c")
+
+        # ---- HARDWARE ---- (antes do clima: "temperatura da placa de vídeo" não é uma cidade)
+        hw = parse_hardware(user_input)
+        if hw is not None:
+            return self._exec_weather("hardware_status", {"measure": hw[0], "subject": hw[1]})
+
+        # ---- CLIMA ---- (antes do resto: o nome da cidade pode conter qualquer palavra)
+        weather = parse_request(user_input)
+        if weather is not None:
+            op, city, day = weather
+            if op == "set":
+                return self._exec_weather("set_weather_city", {"city": city})
+            return self._exec_weather("get_weather", {"city": city, "day": day})
+
+        # ---- MEMÓRIA ---- ("lembra que minha cor favorita é azul"): o 4b às vezes só dizia que guardou
+        m = re.match(r"^\s*(?:jarvis[,\s]+)?(?:se\s+)?(?:lembr[ae](?:-se)?|memoriz[ae]|guard[ae])\s+(?:de\s+)?que\s+(.{3,300}?)[.!\s]*$",
+                     user_input, re.I | re.S)
+        if m:
+            fact = m.group(1).strip()
+            pair = re.match(r"^(.{2,60}?)\s+(?:é|são|eh)\s+(.+)$", fact, re.I | re.S)
+            key, value = (pair.group(1), pair.group(2)) if pair else (fact[:60], fact)
+            return self._exec_intent("remember", {"key": key.strip().lower(), "value": value.strip()},
+                                     f"Vou me lembrar disso, {USER_TITLE}.")
+
+        # ---- ÁREA DE TRANSFERÊNCIA ----
+        if re.search(r"\b(o que|qual|le|leia|mostra|ler)\b.*\b(area de transferencia|clipboard)\b", norm):
+            return self._exec_clipboard()
+
+        # ---- DESLIGAR O PC ---- (a própria ferramenta pede a confirmação na tela)
+        if re.match(r"^(jarvis[, ]+)?(por favor[, ]+)?(pode(s)? )?(desligar?|desligue)( o| meu| o meu)? (computador|pc)( por favor| agora| pra mim| para mim)*$", norm):
+            return self._exec_intent("shutdown_pc", {}, f"Desligando o computador, {USER_TITLE}.")
 
         # ---- VOLUME ----
         if re.search(r"\b(aumenta|sobe|levanta|sube|incrementa)\b.*\bvolume\b|\bmais alto\b|\bvolume.*(mais alto|aumenta|sobe)", norm):
@@ -124,7 +160,8 @@ class Brain:
         if re.search(r"\b(continua|continuar|retoma|despausa|play)\b(?!\s+lista|\s+book)", norm) and not re.search(r"toca\w*\s+\w", norm):
             return self._exec_intent("media_play_pause", {},
                                      f"Continuando, {USER_TITLE}.")
-        if re.search(r"\b(proxima|pr[óo]xima|pula|skip|avanca|avan[çc]a)\b.*\b(musica|m[uú]sica|faixa|track|video|v[íi]deo)?", norm):
+        # "próxima" sozinha ou com música/faixa; "qual a próxima reunião" não é mídia
+        if re.search(r"\b(proxima|pula|pular|skip|avanca)\b.*\b(musica|faixa|track|video)\b|^(a )?(proxima|pula|skip|avanca)$", norm):
             return self._exec_intent("media_next", {},
                                      f"Próxima faixa, {USER_TITLE}.")
         if re.search(r"\b(anterior|volta a musica|volta a m[uú]sica|previous|track anterior)\b", norm):
@@ -178,11 +215,47 @@ class Brain:
         yield {"type": "tool_result", "name": tool_name, "result": result}
         if tool_name == "open_app" and not json.loads(result).get("ok"):
             confirm_msg = f"Não consegui abrir {args.get('name')}, {USER_TITLE}."
+        if tool_name == "shutdown_pc" and not json.loads(result).get("ok"):
+            confirm_msg = f"O computador continua ligado, {USER_TITLE}."
+        if tool_name == "remember" and not json.loads(result).get("ok"):
+            confirm_msg = f"Não consegui guardar isso, {USER_TITLE}."
         yield {"type": "assistant_start"}
         for ch in confirm_msg:
             yield {"type": "token", "text": ch}
         yield {"type": "assistant_end", "full_text": confirm_msg}
         self.memory.add_message("assistant", confirm_msg)
+
+    def _exec_clipboard(self) -> Iterator[dict]:
+        yield {"type": "tool_call", "name": "clipboard_get", "args": {}}
+        result = call_tool("clipboard_get", {})
+        yield {"type": "tool_result", "name": "clipboard_get", "result": result}
+        data = json.loads(result)
+        text = data.get("text")
+        if text is None:  # do celular a política recusa: o conteúdo pode ser uma senha
+            msg = f"A área de transferência só pode ser lida no próprio computador, {USER_TITLE}."
+        elif not text.strip():
+            msg = f"A área de transferência está vazia, {USER_TITLE}."
+        else:
+            msg = f"Na área de transferência está: {text.strip()[:300]}"
+        yield {"type": "assistant_start"}
+        yield {"type": "token", "text": msg}
+        yield {"type": "assistant_end", "full_text": msg}
+        self.memory.add_message("assistant", msg)
+
+    def is_shortcut(self, user_input: str) -> bool:
+        """True se a frase se resolve sem LLM (nada é executado aqui: os geradores são preguiçosos)."""
+        return self._intent_shortcut(user_input) is not None
+
+    def _exec_weather(self, tool_name: str, args: dict) -> Iterator[dict]:
+        """A frase vem pronta da ferramenta: o LLM não tem como inventar a temperatura."""
+        yield {"type": "tool_call", "name": tool_name, "args": args}
+        result = call_tool(tool_name, args)
+        yield {"type": "tool_result", "name": tool_name, "result": result}
+        msg = json.loads(result).get("text") or f"Não consegui consultar isso agora, {USER_TITLE}."
+        yield {"type": "assistant_start"}
+        yield {"type": "token", "text": msg}
+        yield {"type": "assistant_end", "full_text": msg}
+        self.memory.add_message("assistant", msg)
 
     def _exec_spotify_play(self, query: str) -> Iterator[dict]:
         """Spotify search + auto-play: abre busca, espera carregar, dá play."""

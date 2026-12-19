@@ -6,6 +6,8 @@ numpy>=1.26.0
 pyautogui>=0.9.54
 PyGetWindow>=0.0.9
 pyperclip>=1.8.2
+# JARVIS Link: certificado TLS autoassinado (pinning)
+cryptography>=42
 
 # --- Voz local (opcional) — Coqui XTTS-v2 com clonagem -------------------
 # Instale separado se quiser a voz do JARVIS estilo filme:

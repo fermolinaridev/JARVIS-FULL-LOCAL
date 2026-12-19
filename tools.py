@@ -1,6 +1,8 @@
 """Módulo de Ação: ferramentas que JARVIS pode invocar via tool-calling."""
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
 import os
 import platform
@@ -161,6 +163,25 @@ def _run_shell(command: str, timeout: int, is_dangerous: bool) -> dict[str, Any]
         return {"command": command, "error": str(e), "dangerous": is_dangerous}
 
 
+def shutdown_pc() -> dict[str, Any]:
+    """Desliga o computador, depois da confirmação do usuário na tela."""
+    import power_off
+    outcome = CONFIRMATIONS.ask("Desligar o computador", 0, kind="power")
+    if outcome != "approved":
+        return {"ok": False, "error": "NÃO desligado: " + (
+            "o usuário recusou." if outcome == "denied" else "o prazo de confirmação na tela venceu.")}
+
+    def run() -> None:
+        try:
+            power_off.shutdown_now()
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            print(f"[POWER] não desligou: {e}", flush=True)
+    t = threading.Timer(6, run)  # tempo de o JARVIS responder
+    t.daemon = True
+    t.start()
+    return {"ok": True}
+
+
 def read_file(path: str, max_chars: int = 8000) -> dict[str, Any]:
     p = Path(path).expanduser()
     if not p.exists():
@@ -210,6 +231,31 @@ def get_current_time() -> dict[str, str]:
         "time": now.strftime("%H:%M"),
         "weekday": weekdays[now.weekday()],
     }
+
+
+# --- Clima ------------------------------------------------------------------
+
+def get_weather(city: str = "", day: str = "") -> dict[str, Any]:
+    from link.weather import shared
+    return shared().spoken(str(city or ""), str(day or ""))
+
+
+def hardware_status(measure: str, subject: str) -> dict[str, Any]:
+    """Frase pronta dos sensores do PC. Só o atalho do brain chama: não está nos schemas do LLM."""
+    from link.hardware import answer
+    return answer(str(measure), str(subject))
+
+
+def set_weather_city(city: str) -> dict[str, Any]:
+    from link.weather import CityNotFound, shared
+    try:
+        p = shared().set_city(str(city))
+    except CityNotFound:
+        return {"ok": False, "text": f"Não encontrei a cidade {city}."}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "text": "Não consegui consultar o serviço de clima agora."}
+    where = p["place"] + (f", {p['region']}" if p["region"] else "")
+    return {"ok": True, "text": f"Clima definido para {where}.", **p}
 
 
 # --- Memória ----------------------------------------------------------------
@@ -736,6 +782,9 @@ def volume_mute() -> dict[str, Any]:
 def volume_set(percent: int) -> dict[str, Any]:
     """Define volume absoluto (0-100). Usa pycaw se disponível; senão aproxima por steps."""
     percent = max(0, min(int(percent), 100))
+    from link.audio import set_volume
+    if set_volume(percent) is not None:
+        return {"ok": True, "percent": percent, "via": "core-audio"}
     # 1) Tenta pycaw (preciso)
     try:
         from ctypes import cast, POINTER
@@ -797,11 +846,17 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         {"top_n": {"type": "integer", "default": 10}}),
     _fn("execute_shell", "Executa um comando shell. O sistema pede a confirmação do usuário na tela antes de rodar.",
         {"command": {"type": "string"}, "timeout": {"type": "integer", "default": 30}}, ["command"]),
+    _fn("shutdown_pc", "Desliga o computador. Só quando o usuário pedir. O sistema pede a confirmação dele na tela."),
     _fn("read_file", "Lê o conteúdo (texto) de um arquivo.",
         {"path": {"type": "string"}}, ["path"]),
     _fn("list_directory", "Lista o conteúdo de um diretório.",
         {"path": {"type": "string", "default": "."}}),
     _fn("get_current_time", "Data e hora atuais."),
+    _fn("get_weather", "Clima atual e previsão de até 7 dias de qualquer cidade. Sem `city`, usa a cidade do usuário.",
+        {"city": {"type": "string", "description": "Cidade, com estado ou país se souber (ex: 'Santos, SP')"},
+         "day": {"type": "string", "description": "hoje, amanhã, depois de amanhã ou dia da semana"}}),
+    _fn("set_weather_city", "Troca a cidade padrão do clima. Só quando o usuário pedir para mudar.",
+        {"city": {"type": "string"}}, ["city"]),
     _fn("remember", "Armazena um fato persistente sobre o usuário.",
         {"key": {"type": "string"}, "value": {"type": "string"}}, ["key", "value"]),
     _fn("recall", "Recupera um fato pela chave.",
@@ -879,9 +934,13 @@ TOOL_REGISTRY: dict[str, Callable[..., Any]] = {
     "get_system_status": get_system_status,
     "list_processes": list_processes,
     "execute_shell": execute_shell,
+    "shutdown_pc": shutdown_pc,
     "read_file": read_file,
     "list_directory": list_directory,
     "get_current_time": get_current_time,
+    "get_weather": get_weather,
+    "set_weather_city": set_weather_city,
+    "hardware_status": hardware_status,
     "remember": remember,
     "recall": recall,
     "list_facts": list_facts,
@@ -989,10 +1048,34 @@ def _normalize_args(fn, args: dict[str, Any]) -> dict[str, Any]:
 _KEYBOARD_TOOLS = {"type_text", "press_key", "hotkey"}
 
 
+# Política de ferramentas da origem do turno (ex.: um celular pareado pelo JARVIS
+# Link). None = HUD local, sem restrição além das confirmações. É um ContextVar:
+# vale só na thread do turno que a definiu, e o LLM não tem como alterá-la.
+_TOOL_POLICY: contextvars.ContextVar[Callable[[str, dict[str, Any]], str | None] | None] = \
+    contextvars.ContextVar("jarvis_tool_policy", default=None)
+
+
+@contextlib.contextmanager
+def tool_policy(policy: Callable[[str, dict[str, Any]], str | None]):
+    """Restringe as ferramentas dentro do bloco. `policy(nome, args)` devolve o
+    motivo da recusa, ou None para permitir."""
+    token = _TOOL_POLICY.set(policy)
+    try:
+        yield
+    finally:
+        _TOOL_POLICY.reset(token)
+
+
 def call_tool(name: str, args: dict[str, Any]) -> str:
     fn = TOOL_REGISTRY.get(name)
     if fn is None:
         return json.dumps({"error": f"ferramenta desconhecida: {name}"}, ensure_ascii=False)
+    policy = _TOOL_POLICY.get()
+    if policy is not None:
+        # Decide sobre os argumentos já normalizados: são eles que a ferramenta recebe.
+        refusal = policy(name, _normalize_args(fn, args or {}))
+        if refusal:
+            return json.dumps({"ok": False, "error": f"não permitido: {refusal}"}, ensure_ascii=False)
     if name in _KEYBOARD_TOOLS and CONFIRMATIONS.pending():
         return json.dumps(
             {"error": "teclado simulado bloqueado: há uma confirmação pendente na tela."},

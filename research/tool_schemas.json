@@ -1,0 +1,634 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "get_system_status",
+   "description": "Status do sistema: CPU, RAM, disco, uptime.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_processes",
+   "description": "Processos mais ativos por CPU.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "top_n": {
+      "type": "integer",
+      "default": 10
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "execute_shell",
+   "description": "Executa um comando shell. O sistema pede a confirmação do usuário na tela antes de rodar.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string"
+     },
+     "timeout": {
+      "type": "integer",
+      "default": 30
+     }
+    },
+    "required": [
+     "command"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "read_file",
+   "description": "Lê o conteúdo (texto) de um arquivo.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_directory",
+   "description": "Lista o conteúdo de um diretório.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "default": "."
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_current_time",
+   "description": "Data e hora atuais.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "remember",
+   "description": "Armazena um fato persistente sobre o usuário.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "value"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "recall",
+   "description": "Recupera um fato pela chave.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_facts",
+   "description": "Lista todos os fatos lembrados.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "add_note",
+   "description": "Cria uma nota livre na agenda do usuário.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_notes",
+   "description": "Lista as notas mais recentes.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "default": 20
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "search_notes",
+   "description": "Busca notas por termo.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "delete_note",
+   "description": "Apaga uma nota pelo id.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "note_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "note_id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "add_event",
+   "description": "Adiciona um compromisso à agenda. `when` em ISO (YYYY-MM-DDTHH:MM).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "when": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "when"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_events",
+   "description": "Lista compromissos.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "upcoming_only": {
+      "type": "boolean",
+      "default": false
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "delete_event",
+   "description": "Apaga um compromisso pelo id.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "event_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "event_id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "open_app",
+   "description": "Abre um aplicativo pelo nome (notepad, calc, chrome, spotify, code, etc.) ou caminho.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_windows",
+   "description": "Lista janelas abertas (títulos).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "focus_window",
+   "description": "Foca a primeira janela cujo título contenha o termo.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "close_window",
+   "description": "Fecha a primeira janela cujo título contenha o termo.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_active_window",
+   "description": "Retorna o título da janela em foco.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "type_text",
+   "description": "Digita texto na janela ativa. O sistema pede a confirmação do usuário na tela.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "interval": {
+      "type": "number",
+      "default": 0.02
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "press_key",
+   "description": "Pressiona uma tecla (enter, esc, space, win, f5, ...).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "hotkey",
+   "description": "Combinação de teclas. Passe a lista em `keys`, ex: ['ctrl','c'].",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "keys": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "keys"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "clipboard_get",
+   "description": "Lê o texto atual do clipboard.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "clipboard_set",
+   "description": "Define o texto do clipboard.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "screenshot",
+   "description": "Captura a tela atual.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "default": ""
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "open_url",
+   "description": "Abre uma URL no navegador padrão (aceita 'youtube.com' sem protocolo).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "youtube",
+   "description": "Abre o YouTube. Use `query` pra buscar um vídeo (ex: 'AC/DC Thunderstruck'). Sem query, abre a home.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "spotify",
+   "description": "Abre o Spotify. Use `query` pra buscar uma música, álbum ou artista (ex: 'AC/DC'). Sem query, abre o app.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "volume_up",
+   "description": "Aumenta o volume do sistema. Cada step ≈ 2%. Padrão: 4 steps.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "steps": {
+      "type": "integer",
+      "default": 4
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "volume_down",
+   "description": "Diminui o volume do sistema. Cada step ≈ 2%. Padrão: 4 steps.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "steps": {
+      "type": "integer",
+      "default": 4
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "volume_mute",
+   "description": "Alterna mudo do sistema.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "volume_set",
+   "description": "Define o volume absoluto, de 0 a 100.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "percent": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "percent"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "media_play_pause",
+   "description": "Play/pause da mídia ativa (Spotify, YouTube, qualquer player).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "media_next",
+   "description": "Próxima faixa da mídia ativa.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "media_prev",
+   "description": "Faixa anterior da mídia ativa.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "media_stop",
+   "description": "Para a reprodução da mídia ativa.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ }
+]

@@ -1,6 +1,6 @@
 # APK de release
 
-O A20 usa o `app-release.apk` assinado desde 2026-12-18 (hoje 1.3.0, versionCode 5). Sem modo de depuração e sem as
+O A20 usa o `app-release.apk` assinado desde 2026-12-18 (hoje 1.4.0, versionCode 6). Sem modo de depuração e sem as
 ferramentas de teste do build `debug`.
 
 ## Chave

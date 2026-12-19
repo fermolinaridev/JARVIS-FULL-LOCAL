@@ -49,6 +49,10 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     @Volatile private var activeRequest: String? = null
     @Volatile var voiceEnabled = true
 
+    /** Pedido cuja resposta está sendo falada à medida que chega. Null = calado (parar, cancelar). */
+    @Volatile private var spokenRequest: String? = null
+    private val feeder = SentenceFeeder()
+
     private val notes = LocalNotes(LocalStore.get(context))
     val player = LocalPlayer(context) { emit("player", it) }
     /** Preenchidos pela Activity: permissão de ler as músicas do aparelho. */
@@ -183,11 +187,13 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
         val payload = ev.optJSONObject("payload") ?: JSONObject()
         when (type) {
             "sync.required" -> io.execute { refresh() }
+            "assistant.response.delta" -> speakPart(ev) { feeder.feed(payload.optString("text")) }
             "assistant.response.completed" -> {
                 activeRequest = null
-                if (voiceEnabled) speaker.speak(payload.optString("text"))
+                speakPart(ev) { feeder.finish(payload.optString("text")) }
+                endSpeech(ev)
             }
-            "assistant.cancelled", "assistant.error" -> activeRequest = null
+            "assistant.cancelled", "assistant.error" -> { activeRequest = null; endSpeech(ev) }
             "dev.attention" -> if (voiceEnabled) speaker.speak(VoiceLibrary.DEV_ATTENTION)
             "layout.changed" -> io.execute { syncLayout() }
             "weather.changed" -> io.execute { loadHome() }
@@ -195,6 +201,22 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 .put("state", payload.optJSONObject("state") ?: JSONObject()))
         }
         emit("event", JSONObject().put("type", type).put("payload", payload))
+    }
+
+    /** Só a resposta do pedido atual é falada: pedaço atrasado de um cancelado não volta a falar. */
+    private fun speakPart(ev: JSONObject, sentences: () -> List<String>) = synchronized(feeder) {
+        if (voiceEnabled && ev.optString("request_id") == spokenRequest) sentences().forEach(speaker::enqueue)
+    }
+
+    private fun endSpeech(ev: JSONObject) = synchronized(feeder) {
+        if (ev.optString("request_id") == spokenRequest) spokenRequest = null
+    }
+
+    /** Cala o que está tocando e o resto da resposta que ainda vai chegar. */
+    private fun hush(next: String? = null) = synchronized(feeder) {
+        spokenRequest = next
+        feeder.reset()
+        speaker.stop()
     }
 
     // -- ações vindas da interface
@@ -212,8 +234,8 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             localReply(VoiceLibrary.CORE_OFFLINE)
             return
         }
-        speaker.stop()
         val rid = newRequestId()
+        hush(next = rid)
         activeRequest = rid
         io.execute {
             try {
@@ -646,12 +668,12 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     }
 
     fun cancel() {
-        speaker.stop()
+        hush()
         val rid = activeRequest ?: return
         io.execute { runCatching { client?.cancel(rid) } }
     }
 
-    fun stopSpeaking() = speaker.stop()
+    fun stopSpeaking() = hush()
 
     fun action(id: String, paramsJson: String) {
         val c = client ?: return

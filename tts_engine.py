@@ -71,9 +71,41 @@ def _clean_for_tts(text: str) -> str:
     return re.sub(r"\.+(\s+|$)", lambda m: "," + m.group(1) if m.group(1) else "", text).strip(" ,")
 
 
+# O XTTS em português aceita ~200 caracteres por vez (char_limits["pt"] = 203).
+MAX_CHUNK_CHARS = 190
+
+
+def _split_text(text: str, limit: int = MAX_CHUNK_CHARS) -> list[str]:
+    """Divide em blocos que cabem no XTTS: por frase, depois por vírgula, depois por palavra.
+    O divisor do próprio XTTS exige o spaCy; sem ele, todo texto longo caía no caminho lento."""
+    chunks: list[str] = []
+    cur = ""
+    for piece in re.split(r"(?<=[.!?…])\s+|\n+", text):
+        piece = piece.strip()
+        while len(piece) > limit:
+            cut = max(piece.rfind(sep, 0, limit) for sep in (", ", "; ", ": "))
+            if cut < limit // 3:
+                cut = piece.rfind(" ", 0, limit)
+            cut = cut + 1 if cut > 0 else limit
+            if cur:
+                chunks.append(cur)
+                cur = ""
+            chunks.append(piece[:cut].strip())
+            piece = piece[cut:].strip()
+        if not piece:
+            continue
+        if cur and len(cur) + 1 + len(piece) > limit:
+            chunks.append(cur)
+            cur = ""
+        cur = f"{cur} {piece}" if cur else piece
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
 def _requested_device() -> str:
-    """JARVIS_TTS_DEVICE validado: cpu (padrão, VRAM livre pro LLM) | cuda | auto."""
-    device = os.environ.get("JARVIS_TTS_DEVICE", "cpu").strip().lower() or "cpu"
+    """JARVIS_TTS_DEVICE validado: auto (padrão: CUDA se houver) | cuda | cpu."""
+    device = os.environ.get("JARVIS_TTS_DEVICE", "auto").strip().lower() or "auto"
     if device not in ("auto", "cpu", "cuda"):
         raise ValueError(f"JARVIS_TTS_DEVICE inválido: '{device}' (use auto, cpu ou cuda)")
     return device
@@ -198,7 +230,7 @@ class TTSEngine:
         return {
             "loaded": self._loaded,
             "device": self._device if self._loaded else None,
-            "device_requested": os.environ.get("JARVIS_TTS_DEVICE", "cpu"),
+            "device_requested": os.environ.get("JARVIS_TTS_DEVICE", "auto"),
             "cpu_threads": self._threads,
             "int8": self._int8,
             "error": self._load_error,
@@ -343,17 +375,28 @@ class TTSEngine:
 
         model = self._tts.synthesizer.tts_model  # type: ignore[union-attr]
         cfg = model.config
+        rate = int(cfg.audio.output_sample_rate)
         gpt_cond, speaker_emb = self._clone_latents(sample)
-        out = model.inference(
-            text, language, gpt_cond, speaker_emb,
-            temperature=cfg.temperature,
-            length_penalty=cfg.length_penalty,
-            repetition_penalty=cfg.repetition_penalty,
-            top_k=cfg.top_k,
-            top_p=cfg.top_p,
-            enable_text_splitting=True,
-        )
-        wav = np.clip(np.asarray(out["wav"], dtype=np.float32), -1.0, 1.0)
+        parts = []
+        for chunk in _split_text(text):
+            chunk = _clean_for_tts(chunk)
+            if not re.search(r"\w", chunk):
+                continue
+            out = model.inference(
+                chunk, language, gpt_cond, speaker_emb,
+                temperature=cfg.temperature,
+                length_penalty=cfg.length_penalty,
+                repetition_penalty=cfg.repetition_penalty,
+                top_k=cfg.top_k,
+                top_p=cfg.top_p,
+                enable_text_splitting=False,
+            )
+            if parts:
+                parts.append(np.zeros(int(rate * 0.15), dtype=np.float32))  # respiro entre blocos
+            parts.append(np.asarray(out["wav"], dtype=np.float32))
+        if not parts:
+            return _silence_wav()
+        wav = np.clip(np.concatenate(parts), -1.0, 1.0)
         # Devolve o cache do PyTorch pra GPU: sem isso o processo cresce de
         # ~2,4 pra ~2,9 GB e empurra o LLM pra memória compartilhada (lento).
         if self._device == "cuda":
@@ -366,7 +409,7 @@ class TTSEngine:
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
-            w.setframerate(int(cfg.audio.output_sample_rate))
+            w.setframerate(rate)
             w.writeframes((wav * 32767.0).astype("<i2").tobytes())
         return buf.getvalue()
 
@@ -381,6 +424,8 @@ class TTSEngine:
                     self._synth_clone("Pronto, Senhor", "pt", sample)
                 except Exception:  # noqa: BLE001
                     log.exception("TTS: warmup falhou (segue sem)")
+        if self._unload_pending:  # pediram para descarregar (modo jogo) durante a carga
+            self.unload()
 
     def synthesize(self, text: str, language: str = "pt") -> bytes:
         try:
@@ -401,11 +446,9 @@ class TTSEngine:
         if not text:
             raise ValueError("texto vazio")
 
-        # XTTS divide chunks de até 250 chars internamente; truncamos em
-        # 800 (~30s) pra evitar latência absurda numa única request.
+        # 800 chars (~45 s de áudio) é o teto de uma única request.
         if len(text) > 800:
             text = text[:797] + "..."
-        text = _clean_for_tts(text)
         if not re.search(r"\w", text):
             # Só emoji/pontuação (ex.: "😊" no fim da resposta): nada a falar.
             return _silence_wav()
@@ -439,7 +482,7 @@ class TTSEngine:
                 out_path = Path(tmp.name)
             try:
                 kwargs = {
-                    "text": text,
+                    "text": _clean_for_tts(text),
                     "language": language,
                     "file_path": str(out_path),
                 }

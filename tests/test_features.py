@@ -51,6 +51,11 @@ class ModeCore(FakeCore):
         was, self.tts_loaded = self.tts_loaded, False
         return was
 
+    def tts_warm(self):
+        self.effects.append("tts_warm")
+        self.tts_loaded = True
+        return "carregando"
+
     def tts_status(self):
         return {"loaded": self.tts_loaded, "device": "cpu", "error": None}
 
@@ -92,8 +97,10 @@ class ModeManagerTest(unittest.TestCase):
         self.assertFalse(out["state"]["real"]["tts_loaded"])
         self.assertFalse(mm.llm_allowed())
         self.assertFalse(mm.speech_allowed())
+        self.assertNotIn("tts_warm", core.effects)
         mm.restore()
         self.assertEqual(mm.mode, "normal")
+        self.assertIn("tts_warm", core.effects)          # a voz volta sem esperar a próxima fala
         self.assertTrue(mm.llm_allowed())
         self.assertEqual(len(changes), 2)
 

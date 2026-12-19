@@ -5,7 +5,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 
 | Fase | Estado |
 |---|---|
-| 0 — Voz (antiga fase 1) | **Concluída** para o JARVIS OS: XTTS-v2 em CPU por padrão, preservado. Pendências de voz abaixo não bloqueiam |
+| 0 — Voz (antiga fase 1) | **Concluída** para o JARVIS OS: XTTS-v2 preservado; na placa de vídeo por padrão desde 2026-12-19 (pedido do usuário). Pendências de voz abaixo não bloqueiam |
 | 1 — Auditoria e referência | **Concluída**: `PROJECT_AUDIT.md`, `PHONEBOX_RESEARCH.md`, `ARCHITECTURE.md`, `API_CONTRACT.md` |
 | 2 — JARVIS Link | **Concluído pelo USB** (Core + app no A20); falta o Wi-Fi real |
 | 3 — Base Android | **Em uso no A20**; QR no HUD do PC, lido pela câmera do celular (leitura real não testada) |
@@ -65,7 +65,7 @@ Critérios completos: `CLAUDE.md`. Detalhes técnicos: `ARCHITECTURE.md`, `API_C
 
 ## Voz — pendências herdadas (não bloqueiam o JARVIS OS)
 
-- [ ] Avaliação auditiva do usuário (CPU x GPU, original x int8)
+- [x] Avaliação auditiva CPU x GPU: o usuário preferiu a GPU (2026-12-19). int8 não avaliado
 - [ ] Streaming real em `/api/tts`; cancelamento no servidor; descarregar o modelo
 - [x] Biblioteca de respostas offline com a voz atual (no Android, `VoiceLibrary`) — a voz definitiva ainda depende da avaliação auditiva
 

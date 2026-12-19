@@ -10,6 +10,9 @@ import java.security.MessageDigest
  * só mostra o texto.
  */
 object VoiceLibrary {
+    /** Mude quando a voz do Core mudar: o aparelho regrava as frases na próxima conexão. 2 = gerada na placa de vídeo. */
+    const val REVISION = "2"
+
     const val AT_YOUR_SERVICE = "Às suas ordens, senhor."
     const val NOTE_SAVED = "Anotado no aparelho, senhor. Sincronizo com o PC quando ele voltar."
     const val NO_NOTES = "Nenhuma nota no aparelho, senhor."

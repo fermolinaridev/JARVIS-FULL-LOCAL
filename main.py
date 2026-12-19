@@ -275,6 +275,13 @@ class _CoreAdapter:
         r.raise_for_status()
         return "carregado"
 
+    def tts_warm(self) -> str:
+        """Recarrega a voz em segundo plano (depois do modo jogo ou standby)."""
+        if tts_engine is None or tts_engine.ENGINE.loaded or os.environ.get("JARVIS_TTS_PREWARM", "1") == "0":
+            return "nada a fazer"
+        threading.Thread(target=_prewarm_tts, daemon=True, name="TTSWarm").start()
+        return "carregando"
+
     def tts_unload(self) -> bool:
         return tts_engine.ENGINE.unload() if tts_engine else False
 

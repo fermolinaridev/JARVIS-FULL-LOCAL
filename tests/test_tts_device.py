@@ -52,8 +52,14 @@ class DeviceSelection(unittest.TestCase):
         self.assertFalse(engine.loaded)
         self.assertIn("CUDA", engine.status["error"])
 
-    def test_default_is_cpu(self):
-        engine, torch, _ = _load(True)
+    def test_default_uses_gpu_when_present(self):
+        engine, torch, tts = _load(True)
+        tts.return_value.to.assert_called_once_with("cuda")
+        torch.set_num_threads.assert_not_called()
+        self.assertEqual((engine.status["device"], engine.status["device_requested"]), ("cuda", "auto"))
+
+    def test_default_without_gpu_is_cpu(self):
+        engine, torch, _ = _load(False)
         torch.set_num_threads.assert_called_once_with(4)
         self.assertEqual(engine.status["device"], "cpu")
 
@@ -72,13 +78,35 @@ class DeviceSelection(unittest.TestCase):
 
     def test_int8_only_when_asked(self):
         with mock.patch.object(tts_engine, "_quantize_int8") as quantize:
-            self.assertFalse(_load(True)[0].status["int8"])
+            self.assertFalse(_load(True, JARVIS_TTS_DEVICE="cpu")[0].status["int8"])
             quantize.assert_not_called()
-            self.assertTrue(_load(True, JARVIS_TTS_QUANT="int8")[0].status["int8"])
+            self.assertTrue(_load(True, JARVIS_TTS_DEVICE="cpu", JARVIS_TTS_QUANT="int8")[0].status["int8"])
             quantize.assert_called_once()
 
 
+class SplitText(unittest.TestCase):
+    def test_short_text_stays_whole(self):
+        self.assertEqual(tts_engine._split_text("Pronto, Senhor. Tudo certo."), ["Pronto, Senhor. Tudo certo."])
+
+    def test_long_text_fits_the_xtts_limit_and_loses_nothing(self):
+        for text in ("Esta é uma frase de teste com algumas palavras. " * 12,
+                     "uma lista, " * 60, "palavra " * 80, "a" * 700):
+            with self.subTest(text[:12]):
+                parts = tts_engine._split_text(text)
+                self.assertGreater(len(parts), 1)
+                self.assertTrue(all(0 < len(p) <= tts_engine.MAX_CHUNK_CHARS for p in parts))
+                self.assertEqual("".join("".join(parts).split()), "".join(text.split()))
+
+
 class Unload(unittest.TestCase):
+    def test_unload_asked_during_warmup_happens_after_it(self):
+        engine, _, _ = _load(cuda=False)
+        with mock.patch.object(tts_engine, "_resolve_sample", return_value=Path("x.wav")), \
+                mock.patch.object(engine, "_synth_clone", side_effect=lambda *a: engine.unload()) as synth:
+            engine.warmup()
+        synth.assert_called_once()
+        self.assertFalse(engine.loaded)
+
     def test_unload_frees_and_reports(self):
         engine, _, _ = _load(cuda=False, JARVIS_TTS_DEVICE="cpu")
         self.assertTrue(engine.loaded)

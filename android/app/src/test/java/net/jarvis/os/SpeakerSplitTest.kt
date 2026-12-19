@@ -13,7 +13,7 @@ class SpeakerSplitTest {
         val sentence = "Esta é uma frase de teste com algumas palavras para encher o texto."
         val parts = Speaker.split(List(20) { sentence }.joinToString(" "))
         assertTrue(parts.size > 1)
-        parts.forEach { assertTrue(it.length <= 300) }
+        parts.forEach { assertTrue(it.length <= 190) }
         assertEquals(List(20) { sentence }.joinToString(" "), parts.joinToString(" "))
     }
 

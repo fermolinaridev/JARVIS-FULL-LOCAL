@@ -1,5 +1,21 @@
 # Desempenho da voz
 
+## Voz na placa por padrão (2026-12-19)
+
+| Medida | CPU (4 threads) | CUDA |
+|---|---|---|
+| Frase de ~98 letras (5,5 a 7 s de áudio) | 13 a 15 s | 1,9 a 2,5 s |
+| Timbre (similaridade com a amostra), frase curta / média | 0,555 / 0,668 (3 falas) | 0,603 / 0,700 (5 falas) |
+
+CPU medida com o PC em uso e outra instância do Core aberta. A similaridade usa o codificador do próprio XTTS, com poucas
+falas: indica direção, não prova. Variar `gpt_cond_chunk_len` (4/6) e temperatura (0,75/0,65/0,5), 8 falas cada, não mudou
+o timbre além do ruído, então os valores originais ficaram.
+
+No A20 por USB, do envio ao início do som: 4,9 s, 3,7 s e 2,8 s em três perguntas (antes ~14 s, esperando a resposta
+inteira). VRAM total com LLM e voz: 6,6 a 7,0 GB de 8; modo jogo: 1,7 GB. Carga da voz: 39 s a frio, 15 s ao sair do modo jogo.
+
+As seções abaixo são de 2026-12-17, quando o padrão era CPU.
+
 ## Ambiente (2026-12-17)
 
 i5-12400F, RTX 5060 8 GB, 16 GB RAM, Windows 11, torch 2.8.0+cu128, coqui-tts 0.28.0. PC em uso

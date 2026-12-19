@@ -1,4 +1,4 @@
-# Status (2026-12-18)
+# Status (2026-12-19)
 
 **Estado:** fases 1–12 do roadmap do JARVIS OS implementadas e testadas no Galaxy A20 pelo USB (detalhes e
 lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação física do usuário (lista abaixo).
@@ -18,6 +18,14 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
    cidade vai para o Open-Meteo.
    **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
+
+## Voz na placa de vídeo, app 1.4.0 (2026-12-19)
+
+O usuário achou a voz em CPU pior e lenta. Agora: `JARVIS_TTS_DEVICE=auto` (CUDA se houver); o Core carrega a voz ao
+iniciar, também com o Windows; o modo jogo/standby a descarrega e ela volta ao sair. O app fala cada frase assim que o LLM a
+escreve (`SentenceFeeder`) e busca a próxima enquanto toca. Textos longos não caem mais no caminho lento por falta do
+spaCy (`_split_text`). As frases guardadas no aparelho são regravadas (`VoiceLibrary.REVISION`). Números em `PERFORMANCE.md`.
+Reverter para CPU: `JARVIS_TTS_DEVICE=cpu`. Falta a opinião do usuário sobre o timbre ouvido no A20.
 
 ## App 1.3.0 (2026-12-18)
 
@@ -76,7 +84,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.3.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.4.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 

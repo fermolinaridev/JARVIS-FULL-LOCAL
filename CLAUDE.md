@@ -82,6 +82,9 @@ Kaggle é laboratório para testar modelos, quantizações, STT/TTS e tool calli
 
 ## 6. Voz — prioridade imediata
 
+> **Decisão do usuário (2026-12-19):** a voz roda na placa de vídeo (`JARVIS_TTS_DEVICE=auto`), porque em CPU ficou lenta e
+> menos parecida. Isso substitui o objetivo de CPU descrito abaixo; o modo jogo continua liberando a VRAM.
+
 O usuário informou que utilizou VoiceStudio na preparação da voz. A versão exata do VoiceStudio e seu motor precisam ser confirmados; a versão de referência do ZIP integra XTTS-v2 diretamente, não VoiceStudio. O arquivo esperado é `samples/jarvis_voice.wav`, mas ele não está incluído no ZIP analisado. Preserve qualquer amostra, perfil e condicionamento presentes na cópia local; se faltar a referência, informe a limitação e solicite o arquivo autorizado. Não invente a origem da voz nem substitua seu timbre silenciosamente.
 
 Objetivo: gerar voz natural e personalizada em CPU, preservando a RTX 5060 para o LLM e jogos. Use apenas referências e modelos com autorização/licença adequada. Não presuma que embeddings de motores diferentes sejam intercambiáveis.

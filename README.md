@@ -9,7 +9,7 @@ Assistente pessoal estilo **J.A.R.V.I.S.** rodando 100% localmente — Python + 
 - **Tool calling nativo do Ollama** — JARVIS decide sozinho quando usar cada ferramenta
 - **Controle de aplicativos**: abrir/fechar/focar janelas, digitar texto, atalhos de teclado, clipboard, screenshot
 - **Memória persistente** + **agenda** (notas e compromissos)
-- **GPU**: o Ollama detecta sua placa NVIDIA automaticamente (no macOS Apple Silicon usa Metal nativo); o XTTS-v2 roda em CPU por padrão, pra deixar a VRAM pro LLM, ou em CUDA com `JARVIS_TTS_DEVICE=cuda` (~4x mais rápido, +2 GB de VRAM)
+- **GPU**: o Ollama detecta sua placa NVIDIA automaticamente (no macOS Apple Silicon usa Metal nativo); o XTTS-v2 usa a placa quando há CUDA (+2 GB de VRAM), ou a CPU com `JARVIS_TTS_DEVICE=cpu` (~5x mais lento)
 
 ## Pré-requisitos
 
@@ -86,7 +86,7 @@ Variáveis de ambiente (todas opcionais):
 | `JARVIS_FULLSCREEN` | `0` | `1` para tela cheia |
 | `JARVIS_CLAP` | `1` | `0` desativa o detector de palmas |
 | `JARVIS_CLAP_THRESHOLD` | `0.35` | Sensibilidade (0.1–0.6, menor = mais sensível) |
-| `JARVIS_TTS_DEVICE` | `cpu` | `cpu`, `cuda` ou `auto` (CUDA se houver). Pedido explícito nunca troca de dispositivo em silêncio |
+| `JARVIS_TTS_DEVICE` | `auto` | `auto` (CUDA se houver), `cuda` ou `cpu`. Pedido explícito nunca troca de dispositivo em silêncio |
 | `JARVIS_TTS_CPU_THREADS` | `4` | Threads do TTS em CPU (6 não ficou mais rápido no i5-12400F) |
 | `JARVIS_TTS_QUANT` | `off` | `int8` deixa a voz em CPU ~1,75x mais rápida; algumas falas podem sair alongadas |
 | `JARVIS_TTS_PROVIDER` | `xtts` | Motor de voz; por enquanto só `xtts` |

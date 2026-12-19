@@ -2,7 +2,7 @@
 
 | Modo | Efeito real |
 |---|---|
-| normal | LLM e voz sob demanda (padrão) |
+| normal | LLM sob demanda e voz carregada (padrão); ao sair de jogo/standby, recarrega a voz |
 | standby | descarrega o LLM e o TTS do JARVIS agora; voltam sob demanda |
 | developer | carrega o LLM e o mantém residente (`JARVIS_DEV_KEEP_ALIVE`, padrão 2h) |
 | gaming | descarrega o LLM e o TTS do JARVIS e recusa turnos de LLM e síntese pelo Link (só comandos diretos e voz pré-gerada no celular) |
@@ -92,6 +92,9 @@ class ModeManager:
             ka = os.environ.get("JARVIS_DEV_KEEP_ALIVE", "2h")
             effects.append({"effect": "llm_preload", "keep_alive": ka, "result": "carregando"})
             threading.Thread(target=self._preload, args=(ka,), daemon=True, name="mode-preload").start()
+        if mode in ("normal", "developer") and self.mode in ("gaming", "standby"):
+            # a voz foi descarregada ao entrar no jogo: volta já, sem esperar a próxima fala
+            effects.append({"effect": "tts_warm", "result": self._call("tts_warm")})
         return effects
 
     def _preload(self, keep_alive: str) -> None:

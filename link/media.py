@@ -9,6 +9,9 @@ O que vem daqui fica no Core e no celular: nunca vai para o LLM.
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import queue
 import subprocess
@@ -35,6 +38,19 @@ def app_label(aumid: str | None) -> str | None:
     return aumid.split("!")[-1].removesuffix(".exe")[:30]
 
 
+def cover_id(s: dict[str, Any]) -> str:
+    """Muda quando a faixa muda: o celular só busca a capa de novo quando precisa."""
+    return hashlib.sha1("|".join(str(s.get(k) or "") for k in ("title", "artist", "album")).encode()).hexdigest()[:16]
+
+
+def image_mime(data: bytes) -> str | None:
+    if data.startswith(b"\x89PNG"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8"):
+        return "image/jpeg"
+    return None
+
+
 class MediaSessions:
     def __init__(self, spawn: Callable[[], Any] | None = None) -> None:
         self.available = sys.platform == "win32" and SCRIPT.is_file()
@@ -44,6 +60,7 @@ class MediaSessions:
         self._lock = threading.Lock()
         self._fail_until = 0.0
         self._cache: tuple[float, dict[str, Any]] | None = None
+        self._cover: dict[str, Any] | None = None  # só a última, só na memória
 
     @staticmethod
     def _default_spawn() -> Any:
@@ -129,11 +146,29 @@ class MediaSessions:
                 "album": s.get("album") or None, "status": (s.get("status") or "").lower() or None,
                 "position_s": s.get("position_s") if dur else None, "duration_s": dur,
                 "updated_ms": s.get("updated"), "can": s.get("can") or {},
-                "cover": None,  # capa: não lida (dados mínimos)
+                "cover": cover_id(s) if s.get("title") else None,  # a imagem vem de /media/cover
             }
         sess = raw.get("sessions") or []
         out["sessions"] = [app_label(a) for a in (sess if isinstance(sess, list) else [sess])]
         self._cache = (time.monotonic(), out)
+        return out
+
+    def cover(self) -> dict[str, Any]:
+        """Capa da faixa atual. `data` nulo = ainda não há (o Windows às vezes a entrega depois do título)."""
+        raw = self._ask("cover")
+        if not raw.get("ok"):
+            return {"ok": False, "error": raw.get("error")}
+        cid = cover_id(raw)
+        if self._cover and self._cover["id"] == cid:
+            return self._cover
+        try:
+            img = base64.b64decode(raw.get("data") or "", validate=True)
+        except (binascii.Error, ValueError):
+            img = b""
+        mime = image_mime(img)
+        out = {"ok": True, "id": cid, "data": f"data:{mime};base64,{raw['data']}" if mime else None}
+        if mime:
+            self._cover = out
         return out
 
     def control(self, cmd: str) -> dict[str, Any]:

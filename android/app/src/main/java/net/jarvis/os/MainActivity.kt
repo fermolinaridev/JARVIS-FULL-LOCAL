@@ -96,6 +96,7 @@ class MainActivity : Activity() {
             if (type == "speaking") runOnUiThread { speaking = data.optBoolean("on"); syncWake() }
         }
         controller.openSpotify = ::launchSpotify
+        phoneMedia = net.jarvis.os.local.PhoneMedia(applicationContext, ::deliver)
         controller.hasAudioPermission = { audioGranted() }
         controller.requestNotifications = {
             if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
@@ -115,6 +116,8 @@ class MainActivity : Activity() {
         registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     }
 
+    private lateinit var phoneMedia: net.jarvis.os.local.PhoneMedia
+
     private fun launchSpotify(): Boolean {
         val i = packageManager.getLaunchIntentForPackage("com.spotify.music") ?: return false
         runOnUiThread { runCatching { startActivity(i) } }
@@ -128,6 +131,7 @@ class MainActivity : Activity() {
      * Se "tocar" não acordar ninguém, abre o Spotify.
      */
     private fun mediaKey(cmd: String) {
+        if (phoneMedia.control(cmd)) return
         val am = audioManager()
         val key = when (cmd) {
             "toggle" -> if (am.isMusicActive) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY
@@ -173,6 +177,7 @@ class MainActivity : Activity() {
         // Sem Device Owner, a fixação de tela pede confirmação do Android: só ao ligar pelo menu.
         if (kiosk.wanted && kiosk.isDeviceOwner && !kiosk.locked && System.currentTimeMillis() >= adminUntil) kiosk.enter()
         controller.nudge()
+        phoneMedia.start() // também percebe a permissão dada nas Configurações
         resumed = true
         syncWake()
     }
@@ -180,6 +185,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         net.jarvis.os.local.AlarmBell.hudVisible = false
         resumed = false
+        phoneMedia.stop()
         listener.stop() // microfone nunca fica aberto com o app fora da tela
         micBusy = false
         voice.stop()
@@ -530,6 +536,9 @@ class MainActivity : Activity() {
         /** Só abre o app oficial do Spotify no aparelho; nenhum controle por voz dele. */
         @JavascriptInterface fun openSpotify() { launchSpotify() }
         @JavascriptInterface fun phoneMediaActive(): Boolean = audioManager().isMusicActive
+        @JavascriptInterface fun askMediaAccess() = runOnUiThread {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        }
         /** Botões de mídia do aparelho, só pelo toque. */
         @JavascriptInterface fun phoneMedia(cmd: String) = runOnUiThread { mediaKey(cmd) }
         @JavascriptInterface fun gameControl(op: String, arg: String) = controller.gameControl(op, arg)

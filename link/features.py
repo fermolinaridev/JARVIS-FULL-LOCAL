@@ -219,6 +219,7 @@ def r_media_control(h: "LinkHandler", svc: "LinkService", dev: "Device", body: d
 
 ROUTES.update({
     ("GET", "/api/v1/media"): (r_media, "telemetry", True),
+    ("GET", "/api/v1/media/cover"): (lambda h, svc, dev, body, q: h._json(200, svc.media.cover()), "telemetry", True),
     ("POST", "/api/v1/media/control"): (r_media_control, "actions", True),
 })
 

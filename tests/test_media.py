@@ -29,6 +29,7 @@ class FakePs:
         self.r_out, self.w_out = io.StringIO(), None
         self.cmds = []
         self.state = state
+        self.cover = {"ok": True, "data": None, "title": "Faixa", "artist": "Artista", "album": "Álbum"}
         self._lines = ['{"ready":true}' if ready else "erro"]
         self._ev = threading.Condition()
         self.stdin = self
@@ -40,7 +41,7 @@ class FakePs:
         for cmd in s.strip().splitlines():
             self.cmds.append(cmd)
             with self._ev:
-                self._lines.append(json.dumps(self.state if cmd == "get" else {"ok": True}))
+                self._lines.append(json.dumps(self.state if cmd == "get" else self.cover if cmd == "cover" else {"ok": True}))
                 self._ev.notify()
 
     def flush(self):
@@ -74,7 +75,7 @@ class MediaSessionsTest(unittest.TestCase):
         st = m.state()
         self.assertEqual(st["session"]["app"], "Spotify")
         self.assertEqual(st["session"]["status"], "playing")
-        self.assertIsNone(st["session"]["cover"])
+        self.assertEqual(len(st["session"]["cover"]), 16)
         m.state()                                  # cache de 1 s
         self.assertEqual(fake.cmds.count("get"), 1)
         self.assertTrue(m.control("next")["ok"])
@@ -82,6 +83,16 @@ class MediaSessionsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.control("rm")
         m.stop()
+
+    def test_cover(self):
+        m, fake = self.make()
+        self.assertIsNone(m.cover()["data"])       # ainda não chegou: não fica em cache
+        fake.cover["data"] = "iVBORw0KGgo="
+        out = m.cover()
+        self.assertEqual(out["id"], m.state()["session"]["cover"])
+        self.assertTrue(out["data"].startswith("data:image/png;base64,"))
+        fake.cover = {**fake.cover, "title": "Outra", "data": "PHNjcmlwdD4="}   # não é imagem
+        self.assertIsNone(m.cover()["data"])
 
     def test_no_session_and_live_stream_without_duration(self):
         m, _ = self.make(state={"ok": True, "session": None, "sessions": []})

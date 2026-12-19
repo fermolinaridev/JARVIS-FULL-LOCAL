@@ -408,11 +408,28 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             if (r.status == 200) r.json?.let {
                 // latência medida de verdade: ida e volta da requisição pelo transporte ativo
                 emit(w.event, it.put("link", JSONObject().put("rtt_ms", ms).put("transport", c.transport ?: JSONObject.NULL)))
+                if (w.event == "media") pcCover(c, it.optJSONObject("session"))
             }
             else emit(w.event, JSONObject().put("ok", false).put("message", LinkClient.describe(r)))
         } catch (_: Exception) {
             emit(w.event, JSONObject().put("ok", false).put("message", "PC fora do ar"))
         }
+    }
+
+    private var coverId = ""
+    private var coverTries = 0
+
+    /** Busca a capa uma vez por faixa; se o Windows ainda não a tiver, tenta mais algumas vezes. */
+    private fun pcCover(c: LinkClient, session: JSONObject?) {
+        val id = session?.takeIf { !it.isNull("cover") }?.optString("cover").orEmpty()
+        if (id.isEmpty()) return
+        if (id != coverId) { coverId = id; coverTries = 0 }
+        if (coverTries >= 5) return
+        coverTries++
+        val out = runCatching { c.getJson("/api/v1/media/cover") }.getOrNull() ?: return
+        if (out.optString("id") != id || out.isNull("data")) return
+        coverTries = Int.MAX_VALUE
+        emit("cover", JSONObject().put("src", "pc").put("id", id).put("data", out.getString("data")))
     }
 
     // -- layout das páginas personalizadas (feito no editor do PC; cópia local para uso offline)
@@ -752,6 +769,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             "game" to Watch("/api/v1/telemetry/game", "game_telemetry", 1000),
             "dev" to Watch("/api/v1/dev", "dev", 5000),
             "media" to Watch("/api/v1/media", "media", 2000),
+            "nowplaying" to Watch("/api/v1/media", "media", 5000), // tela inicial e relógio: só para saber se há música
         )
 
         fun describe(seconds: Int): String {

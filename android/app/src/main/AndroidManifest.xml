@@ -94,6 +94,17 @@
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
+        <!-- Só a chave para ler título, capa e botões da música de outros apps; desliga-se ao conectar e não recebe
+             notificações. Nada acontece até o usuário permitir nas Configurações. -->
+        <service
+            android:name=".local.MediaAccess"
+            android:exported="true"
+            android:label="JARVIS: capa da música"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <!-- Escuta local (Vosk) em processo próprio: se a biblioteca nativa cair, o HUD continua. -->
         <service android:name=".VoiceService" android:exported="false" android:process=":voice" />
     </application>

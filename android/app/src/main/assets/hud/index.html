@@ -21,7 +21,9 @@
     background: radial-gradient(ellipse at 50% 30%, #121a30 0%, var(--bg) 60%); }
 
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }
+  header > span:last-child { white-space: nowrap; }
   .brand { letter-spacing: 4px; font-size: 15px; color: var(--gold); }
+  @media (orientation: portrait) { body:not(.p-home) .brand { letter-spacing: 0; font-size: 12px; } }
   .chip { font-size: 12px; letter-spacing: 1px; padding: 4px 10px; border-radius: 12px;
     border: 1px solid var(--panel-bd); color: var(--text-dim); }
   .chip.ok { color: var(--ok); border-color: rgba(127,209,139,0.4); }
@@ -248,6 +250,36 @@
   .tr small { display: block; color: var(--text-dim); font-size: 11px; }
   .tr.on { color: var(--gold); }
 
+  /* Tocando agora: capa grande, fundo com a própria capa desfocada */
+  body.p-playing { --gold: #f4f1ea; --gold-dim: #8d8a84; --text-bright: #fff; --text: #d8d4cc; --text-dim: #a5a19a;
+    --panel-bg: rgba(255,255,255,0.08); --panel-bd: rgba(255,255,255,0.16); background: #000; }
+  #np-bg { position: fixed; inset: -60px; background: #101014 center / cover no-repeat; filter: blur(38px) brightness(.38); z-index: 0;
+    transition: background-image 1s; }
+  body.p-playing header { position: relative; z-index: 2; }
+  #np-wrap { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 22px; padding: 8px 28px 28px; transition: transform 3s ease; }
+  #np-cover { width: min(74vw, 46vh); aspect-ratio: 1; border-radius: 14px; background: rgba(255,255,255,.07) center / cover no-repeat;
+    box-shadow: 0 14px 44px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; flex: none; color: var(--text-dim); }
+  #np-cover.has svg, #np-cover.has span { display: none; }
+  #np-info { width: 100%; min-width: 0; max-width: 640px; }
+  #np-src { font-size: 12px; letter-spacing: 2px; color: var(--text-dim); }
+  #np-t { font-size: 30px; line-height: 1.2; color: var(--text-bright); margin: 6px 0 4px; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  #np-a { font-size: 17px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #np-info .bar { margin-top: 18px; }
+  #np-ctl { transition: opacity .6s; }
+  #np-ctl button { height: 56px; }
+  #page-playing.calm #np-ctl { opacity: 0; pointer-events: none; }
+  /* barra da música na tela inicial */
+  #t-np { display: none; align-items: center; gap: 12px; padding: 8px 12px; }
+  #t-np.on { display: flex; }
+  #h-cover { width: 46px; height: 46px; border-radius: 8px; flex: none; background: var(--panel-bg) center / cover no-repeat; }
+  #h-np { flex: 1; min-width: 0; }
+  #h-np div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #h-t { color: var(--text-bright); font-size: 16px; } #h-a { color: var(--text-dim); font-size: 12px; }
+  #h-play { width: 46px; height: 46px; flex: none; border-radius: 23px; border: 1px solid var(--accent-bd); background: none; color: var(--accent);
+    display: flex; align-items: center; justify-content: center; }
+
   /* Night Mode: preto, cores suaves, sem animação */
   body.p-night { background: #000; }
   body.p-night header { visibility: hidden; }
@@ -323,6 +355,8 @@
     .cols > *, #dev-repos > * { break-inside: avoid; margin-bottom: 10px; }
     .cols > small { display: block; }
     #pc-err:empty { display: none; }
+    #np-wrap { flex-direction: row; gap: 34px; padding: 0 36px 18px; }
+    #np-cover { width: min(40vw, 74vh); }
     .media-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 
     .cgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
@@ -377,6 +411,8 @@
     <div id="hclock">--:--</div>
     <div id="hdate"></div>
     <div class="home-body">
+      <div class="tile" id="t-np"><div id="h-cover"></div><div id="h-np"><div id="h-t"></div><div id="h-a"></div></div>
+        <button id="h-play" data-icon="playpause" aria-label="Tocar ou pausar"></button></div>
       <div class="grid2">
         <div class="tile" id="t-weather"><div class="hd"><span>CLIMA</span><span id="w-place"></span></div>
           <div class="big" id="w-temp">—</div><div class="sub" id="w-desc">carregando…</div></div>
@@ -478,6 +514,24 @@
   </section>
   <div id="n-off"></div>
 
+  <!-- Tocando agora -->
+  <section id="page-playing" class="page">
+    <div id="np-bg"></div>
+    <div id="np-wrap">
+      <div id="np-cover"><span data-icon="music"></span></div>
+      <div id="np-info">
+        <div id="np-src"></div><div id="np-t"></div><div id="np-a"></div>
+        <div class="bar"><i id="np-bar"></i></div>
+        <div class="np-time"><span id="np-pos"></span><span id="np-dur"></span></div>
+        <div class="mctl" id="np-ctl">
+          <button data-np="prev" data-icon="prev" aria-label="Anterior"></button>
+          <button data-np="toggle" class="main" data-icon="playpause" aria-label="Tocar ou pausar"></button>
+          <button data-np="next" data-icon="next" aria-label="Próxima"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Media Center -->
   <section id="page-media" class="page">
     <div class="media-body">
@@ -499,7 +553,7 @@
         <div class="sub" id="pm-out" style="margin-top:4px"></div>
         <small id="pm-note" style="color:var(--text-dim);font-size:11px"></small></div>
       <div class="card" id="sp-card" style="display:none"><div class="hd"><span>SPOTIFY NO CELULAR</span><span id="sp-state"></span></div>
-        <div class="np-sub">continua de onde parou, sem precisar do PC</div>
+        <div class="np-sub" id="sp-sub"></div>
         <div class="mctl">
           <button data-ph="prev" data-icon="prev" aria-label="Anterior"></button>
           <button data-ph="toggle" class="main" data-icon="playpause" aria-label="Tocar ou pausar"></button>
@@ -509,7 +563,8 @@
           <button data-ph="voldown" data-icon="voldown" aria-label="Baixar volume do celular"></button>
           <button id="sp-open">ABRIR</button>
           <button data-ph="volup" data-icon="volup" aria-label="Aumentar volume do celular"></button>
-        </div></div>
+        </div>
+        <button id="sp-grant" class="btn" style="display:none;width:100%;height:46px;margin-top:10px;font-size:13px;letter-spacing:1px">MOSTRAR A CAPA DA MÚSICA</button></div>
       <div class="card"><div class="hd"><span>MÚSICAS DO APARELHO</span><span id="lp-count"></span></div>
         <div class="np-title" id="lp-title">—</div>
         <div class="np-sub" id="lp-sub">toque numa música ou diga "tocar música no celular"</div>
@@ -526,6 +581,7 @@
         <div id="lp-list"></div></div>
     </div>
     <div class="dock">
+      <button id="m-now" class="btn">TELA CHEIA</button>
       <button id="m-assist" class="btn">ASSISTENTE</button>
     </div>
   </section>
@@ -868,10 +924,10 @@
 
   // -- navegação: páginas visuais separadas do modo operacional
   var NAV = { page: null, stack: [], autoOpened: false, lastManual: 0, lastAuto: 0 };
-  var PAGES = ['home', 'assistant', 'monitor', 'game', 'dev', 'media', 'night', 'custom'];
+  var PAGES = ['home', 'assistant', 'monitor', 'game', 'dev', 'media', 'playing', 'night', 'custom'];
   // o que pode trocar de página sozinho (menu); a conversa que o usuário começa não entra aqui
   var AUTO = [['game_auto_open', 'JOGO ABERTO NO PC'], ['auto_dev', 'MODO DESENVOLVEDOR E AVISOS DE AGENTES'],
-              ['auto_media', 'MÚSICA TOCANDO NO CELULAR'], ['night_auto', 'HORÁRIO NOTURNO']];
+              ['auto_media', 'MÚSICA TOCANDO (CAPA NA TELA)'], ['night_auto', 'HORÁRIO NOTURNO']];
   function autoOk(key) { var v = ''; try { v = B.prefGet(key); } catch (e) {} return !S.lock && v !== '0'; }
   function setLock(page) {   // travada: só o usuário troca de página; trocar à mão destrava
     S.lock = page || null;
@@ -1257,7 +1313,7 @@
       if (CW_KIND[w.type]) kinds[CW_KIND[w.type]] = 1;
     });
     // assinatura só do que esta página mostra (ex.: sem FPS se não há widget de jogo)
-    B.watch(ambient ? '' : Object.keys(kinds).join(','));
+    B.watch(ambient ? 'nowplaying' : Object.keys(kinds).concat('nowplaying').join(','));
     drawCustom();
   }
   setInterval(function () { if (NAV.page === 'custom' && !ambient) drawCustom(); }, 1000);
@@ -1299,7 +1355,62 @@
     $('pm-pos').textContent = mmss(pos); $('pm-dur').textContent = mmss(se.duration_s);
     $('pm-note').textContent = m.sessions && m.sessions.length > 1 ? 'outras sessões: ' + m.sessions.filter(function (x) { return x !== se.app; }).join(', ') : '';
   }
-  handlers.media = function (m) { S.pcMedia = m; S.pcMediaAt = Date.now(); drawPcMedia(); };
+  handlers.media = function (m) { S.pcMedia = m; S.pcMediaAt = Date.now(); drawPcMedia(); drawNow(); };
+
+  // -- Tocando agora: junta o celular (Spotify e player local) e o PC; quem está tocando ganha
+  S.ph = null; S.phAt = 0; S.cover = {}; S.npStopped = 0;
+  handlers.phone_media = function (m) { S.ph = m; S.phAt = Date.now(); drawPhone(); drawNow(); };
+  handlers.cover = function (c) { S.cover[c.src] = c; drawNow(); };
+  function npNow() {
+    var all = [], p = S.ph, l = S.lp, se = online() && S.pcMedia && S.pcMedia.session, now = Date.now();
+    if (p && p.active) all.push({ src: 'phone', where: 'NO CELULAR', app: p.app, title: p.title, artist: p.artist, cover: p.cover, playing: p.playing,
+      pos: (p.position_ms + (p.playing ? now - S.phAt : 0)) / 1000, dur: p.duration_ms > 0 ? p.duration_ms / 1000 : null });
+    if (l && l.active) all.push({ src: 'local', where: 'NO CELULAR', app: 'MÚSICAS DO APARELHO', title: l.title, artist: l.artist, playing: l.playing,
+      pos: ((l.position_ms || 0) + (l.playing ? now - S.lpAt : 0)) / 1000, dur: l.duration_ms / 1000 });
+    if (se && se.title) all.push({ src: 'pc', where: 'NO PC', app: se.app, title: se.title, artist: se.artist, cover: se.cover, playing: se.status === 'playing',
+      pos: se.position_s == null ? null : se.position_s + (se.status === 'playing' ? (S.pcMedia.now_ms - se.updated_ms + now - S.pcMediaAt) / 1000 : 0), dur: se.duration_s });
+    return all.filter(function (x) { return x.playing; })[0] || all[0] || { playing: false };
+  }
+  function npCover(n) { var c = n.cover && S.cover[n.src]; return c && c.id === n.cover ? 'url("' + c.data + '")' : ''; }
+  function npControl(cmd) {
+    var n = npNow();
+    if (n.src === 'pc') B.pcMedia(cmd); else if (n.src === 'local') B.music(cmd); else B.phoneMedia(cmd);
+  }
+  function setBg(id, v) { var e = $(id); if (e.dataset.bg !== v) { e.dataset.bg = v; e.style.backgroundImage = v; } }   // a imagem é grande: só quando muda
+  function drawNow() {
+    var n = npNow(), cov = npCover(n);
+    $('t-np').className = 'tile' + (n.title ? ' on' : '');
+    $('h-t').textContent = n.title || ''; $('h-a').textContent = [n.artist, n.where].filter(Boolean).join(' · ');
+    setBg('h-cover', cov);
+    if (ambient && n.playing && !isNight() && autoOk('auto_media')) { setAmbient(false); go('playing', { auto: true }); }
+    if (NAV.page === 'playing') drawPlaying();
+  }
+  function drawPlaying() {
+    var n = npNow(), cov = npCover(n), pos = n.pos != null && n.dur ? Math.min(Math.max(n.pos, 0), n.dur) : null;
+    setBg('np-cover', cov); setBg('np-bg', cov); $('np-cover').className = cov ? 'has' : '';
+    $('np-src').textContent = n.title ? [(n.app || '').toUpperCase(), n.where, n.playing ? '' : 'PAUSADO'].filter(Boolean).join(' · ') : '';
+    $('np-t').textContent = n.title || 'Nada tocando'; $('np-a').textContent = n.artist || '';
+    bar('np-bar', pos != null ? 100 * pos / n.dur : 0);
+    $('np-pos').textContent = mmss(pos); $('np-dur').textContent = n.dur ? mmss(n.dur) : '';
+  }
+  var npTouched = 0;
+  function npTouch() { npTouched = Date.now(); $('page-playing').classList.remove('calm'); }
+  $('page-playing').addEventListener('touchstart', npTouch, true);
+  var npb = document.querySelectorAll('[data-np]');
+  for (var ni = 0; ni < npb.length; ni++) npb[ni].onclick = function () { npControl(this.getAttribute('data-np')); };
+  $('h-play').onclick = function (e) { e.stopPropagation(); npControl('toggle'); };
+  $('t-np').onclick = function () { go('playing'); };
+  setInterval(function () {
+    if (NAV.page !== 'playing' || ambient) return;
+    drawPlaying();
+    if (Date.now() - npTouched > 10000) $('page-playing').classList.add('calm');   // sem botões parados na tela AMOLED
+    if (npNow().playing) S.npStopped = 0;
+    else if (!S.npStopped) S.npStopped = Date.now();
+    else if (NAV.autoOpened && Date.now() - S.npStopped > 30000) { S.npStopped = 0; goBack(); }
+  }, 1000);
+  setInterval(function () {   // anda alguns pixels por minuto, como o relógio
+    if (NAV.page === 'playing') $('np-wrap').style.transform = 'translate(' + Math.round(Math.random() * 20 - 10) + 'px,' + Math.round(Math.random() * 12 - 6) + 'px)';
+  }, 60000);
   function drawLp() {
     var p = S.lp;
     if (!p || !p.active) { $('lp-title').textContent = '—'; bar('lp-bar', 0); $('lp-pos').textContent = $('lp-dur').textContent = ''; return; }
@@ -1311,7 +1422,7 @@
   }
   handlers.player = function (p) {
     var began = p.playing && !(S.lp && S.lp.playing);
-    S.lp = p; S.lpAt = Date.now(); drawLp();
+    S.lp = p; S.lpAt = Date.now(); drawLp(); drawNow();
     // música começou: abre a mídia, mas nunca por cima de uma página que o usuário está usando
     if (began && autoOk('auto_media') && !overlayOpenAny() && !S.busy && S.mic === 'idle' &&
         (NAV.page === 'home' || NAV.page === 'assistant' && NAV.autoOpened)) go('media', { auto: true, replace: NAV.page === 'assistant' });
@@ -1345,7 +1456,16 @@
   $('m-assist').onclick = function () { go('assistant'); };
   $('sp-open').onclick = $('sc-spotify').onclick = function () { B.openSpotify(); };
   if (B.hasSpotify()) { $('sc-spotify').style.display = ''; $('sp-card').style.display = ''; }
-  function drawPhone() { $('sp-state').textContent = B.phoneMediaActive() ? 'TOCANDO' : ''; }
+  function drawPhone() {
+    var p = S.ph || {};
+    $('sp-state').textContent = p.active ? (p.playing ? 'TOCANDO' : 'PAUSADO') : B.phoneMediaActive() ? 'TOCANDO' : '';
+    $('sp-sub').textContent = p.active ? [p.title, p.artist].filter(Boolean).join(' · ') : 'continua de onde parou, sem precisar do PC';
+    $('sp-grant').style.display = p.granted === false ? '' : 'none';
+  }
+  $('sp-grant').onclick = function () {
+    if (confirm('Para mostrar a capa e o nome da música, o Android pede "acesso a notificações". O JARVIS usa só para a música e não lê suas notificações.\n\nNa próxima tela, ligue "JARVIS: capa da música".')) B.askMediaAccess();
+  };
+  $('m-now').onclick = function () { go('playing'); };
   var phb = document.querySelectorAll('[data-ph]');
   for (var hi = 0; hi < phb.length; hi++) phb[hi].onclick = function () {
     B.phoneMedia(this.getAttribute('data-ph')); setTimeout(drawPhone, 1200);
@@ -1590,9 +1710,11 @@
   function openPc() { show('menu', false); $('pc-err').textContent = online() ? 'carregando…' : 'PC fora do ar'; go('monitor'); }
   function closePc() { goBack(); }
   // assinatura de telemetria só enquanto a página que usa estiver visível
-  var WATCHED = { monitor: 1, game: 1, dev: 1, media: 1 };
+  var WATCHED = { monitor: 'monitor', game: 'game', dev: 'dev', media: 'media', playing: 'media', home: 'nowplaying', assistant: 'nowplaying' };
+  function watchFor(page) { return ambient ? (isNight() ? '' : 'nowplaying') : WATCHED[page] || ''; }
   window.onPage = function (page, prev) {
-    if (page !== 'custom') B.watch(ambient || !WATCHED[page] ? '' : page);
+    if (page !== 'custom') B.watch(watchFor(page));
+    if (page === 'playing') { npTouch(); drawPlaying(); }
     if (page === 'custom') enterCustom(); else if (prev === 'custom') { setAccent(null); S.custom = null; }
     if (page === 'home') drawHome();   // o que mudou enquanto outra página estava aberta
     if (page === 'media') enterMedia();
@@ -1853,7 +1975,7 @@
   // -- modo ambiente (anti burn-in) e modo noturno
   var IDLE_MS = 120000, lastTouch = Date.now(), ambient = false;
   // Páginas de acompanhamento ao vivo (monitor, jogo) esperam mais antes do modo ambiente.
-  function idleLimit() { return NAV.page === 'night' ? Infinity : NAV.page === 'monitor' || NAV.page === 'game' ? 600000 : IDLE_MS; }
+  function idleLimit() { return NAV.page === 'night' || NAV.page === 'playing' && npNow().playing && !isNight() ? Infinity : NAV.page === 'monitor' || NAV.page === 'game' ? 600000 : IDLE_MS; }
   function isNight() { var h = new Date().getHours(); return h >= 22 || h < 7; }
   function overlayOpen() {   // o painel do PC não impede o modo ambiente (é fechado ao entrar nele)
     var open = document.querySelectorAll('.overlay.show');
@@ -1866,7 +1988,7 @@
     document.body.classList.toggle('ambient', on);
     document.body.classList.toggle('night', on && isNight());
     if (on && document.activeElement) document.activeElement.blur();
-    B.watch(!on && WATCHED[NAV.page] ? NAV.page : '');
+    B.watch(watchFor(NAV.page));
     if (B.setAmbient) B.setAmbient(on, isNight());
     shift();
   }
@@ -1875,8 +1997,12 @@
     var dx = Math.round((Math.random() * 2 - 1) * 24), dy = Math.round((Math.random() * 2 - 1) * 40);
     $('a-inner').style.transform = ambient ? 'translate(' + dx + 'px,' + dy + 'px)' : '';
   }
+  // parado: com música vira a capa na tela; sem música (ou à noite), o relógio escuro
+  function goIdle() {
+    if (npNow().playing && !isNight() && autoOk('auto_media')) { if (NAV.page !== 'playing') go('playing', { auto: true }); }
+    else setAmbient(true);
+  }
   setInterval(function () {
-    if (!ambient && !S.busy && !S.speaking && S.mic === 'idle' && !overlayOpen() && Date.now() - lastTouch > idleLimit()) setAmbient(true);
     if (ambient) {
       shift();
       document.body.classList.toggle('night', isNight());
@@ -1884,7 +2010,7 @@
     }
   }, 60000);
   setInterval(function () {   // checagem rápida só para entrar no modo ambiente na hora certa
-    if (!ambient && !S.busy && !S.speaking && S.mic === 'idle' && !overlayOpen() && Date.now() - lastTouch > idleLimit()) setAmbient(true);
+    if (!ambient && !S.busy && !S.speaking && S.mic === 'idle' && !overlayOpen() && Date.now() - lastTouch > idleLimit()) goIdle();
   }, 5000);
   ['touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
     document.addEventListener(ev, function (e) {

@@ -19,6 +19,11 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
    **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
 
+## Tela "tocando agora" com a capa, app 1.6.0 (2026-12-19)
+
+Capa grande, título, progresso e botões, para a música do PC e a do celular; abre sozinha com o aparelho parado. Detalhes e o que falta
+testar em `MEDIA.md`. Depende do usuário: entrar no Spotify do A20 e ligar o acesso em MÍDIA → MOSTRAR A CAPA DA MÚSICA.
+
 ## Clima e Spotify sem o PC, app 1.5.0 (2026-12-19)
 
 Com o Core fora, o A20 consulta o Open-Meteo direto pelo Wi-Fi (`local/LocalWeather.kt`): cartão, previsão, perguntas de qualquer cidade
@@ -99,7 +104,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.5.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.6.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 

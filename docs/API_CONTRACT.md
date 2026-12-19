@@ -137,7 +137,8 @@ O Magic Packet é enviado pelo próprio celular (o Core está desligado nessa ho
 
 | Rota | Escopo | Corpo / resposta |
 |---|---|---|
-| `GET /api/v1/media` | `telemetry` | `{provider:"windows-gsmtc", now_ms, session:{app, title, artist, album, status, position_s, duration_s, updated_ms, can, cover:null}, sessions}` |
+| `GET /api/v1/media` | `telemetry` | `{provider:"windows-gsmtc", now_ms, session:{app, title, artist, album, status, position_s, duration_s, updated_ms, can, cover}, sessions}` (`cover` = id da capa, muda com a faixa) |
+| `GET /api/v1/media/cover` | `telemetry` | `{ok, id, data}`: `data` é um data URI PNG/JPEG (até 2 MB) ou `null` se o Windows ainda não a entregou |
 | `POST /api/v1/media/control` | `actions` | `{"cmd": "toggle"\|"play"\|"pause"\|"next"\|"prev"}` |
 
 Detalhes: `MEDIA.md`.

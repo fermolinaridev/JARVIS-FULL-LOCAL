@@ -25,7 +25,12 @@ O usuário achou a voz em CPU pior e lenta. Agora: `JARVIS_TTS_DEVICE=auto` (CUD
 iniciar, também com o Windows; o modo jogo/standby a descarrega e ela volta ao sair. O app fala cada frase assim que o LLM a
 escreve (`SentenceFeeder`) e busca a próxima enquanto toca. Textos longos não caem mais no caminho lento por falta do
 spaCy (`_split_text`). As frases guardadas no aparelho são regravadas (`VoiceLibrary.REVISION`). Números em `PERFORMANCE.md`.
-Reverter para CPU: `JARVIS_TTS_DEVICE=cpu`. Falta a opinião do usuário sobre o timbre ouvido no A20.
+Reverter para CPU: `JARVIS_TTS_DEVICE=cpu`. 
+**1.4.1:** a voz soava robótica; o usuário ouviu variações e aprovou. Cada frase agora é gerada separada (antes os pontos viravam
+vírgulas e grudavam as frases), com parâmetros mais soltos (`TEMPERATURE` etc. em `tts_engine.py`). O usuário não disse a letra da
+versão preferida; foi aplicada a C.
+**1.4.2:** na placa, cada frase é gerada em 4 versões e só a mais parecida com a amostra é falada (`CANDIDATES`). Próximo ganho
+de semelhança depende de amostra mais longa e limpa ou de outro motor (ver `PERFORMANCE.md`).
 
 ## App 1.3.0 (2026-12-18)
 
@@ -84,7 +89,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.4.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.4.2). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 

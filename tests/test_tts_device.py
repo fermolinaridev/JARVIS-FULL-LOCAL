@@ -85,8 +85,10 @@ class DeviceSelection(unittest.TestCase):
 
 
 class SplitText(unittest.TestCase):
-    def test_short_text_stays_whole(self):
-        self.assertEqual(tts_engine._split_text("Pronto, Senhor. Tudo certo."), ["Pronto, Senhor. Tudo certo."])
+    def test_one_chunk_per_sentence_but_tiny_ones_join_the_next(self):
+        self.assertEqual(tts_engine._split_text("Boa tarde, Senhor. Vai chover hoje."),
+                         ["Boa tarde, Senhor.", "Vai chover hoje."])
+        self.assertEqual(tts_engine._split_text("Claro. Abrindo o navegador."), ["Claro. Abrindo o navegador."])
 
     def test_long_text_fits_the_xtts_limit_and_loses_nothing(self):
         for text in ("Esta é uma frase de teste com algumas palavras. " * 12,
@@ -96,6 +98,13 @@ class SplitText(unittest.TestCase):
                 self.assertGreater(len(parts), 1)
                 self.assertTrue(all(0 < len(p) <= tts_engine.MAX_CHUNK_CHARS for p in parts))
                 self.assertEqual("".join("".join(parts).split()), "".join(text.split()))
+
+
+class PickCandidate(unittest.TestCase):
+    def test_most_similar_wins_unless_stretched_or_cut(self):
+        self.assertEqual(tts_engine._pick_candidate([.5, .7, .6, .4], [100, 105, 95, 110]), 1)
+        self.assertEqual(tts_engine._pick_candidate([.5, .9, .6, .4], [100, 220, 95, 110]), 2)
+        self.assertEqual(tts_engine._pick_candidate([.9, .5, .6, .4], [30, 100, 95, 110]), 2)
 
 
 class Unload(unittest.TestCase):

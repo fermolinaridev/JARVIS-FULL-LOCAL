@@ -73,10 +73,26 @@ def _clean_for_tts(text: str) -> str:
 
 # O XTTS em português aceita ~200 caracteres por vez (char_limits["pt"] = 203).
 MAX_CHUNK_CHARS = 190
+# Frase menor que isto é gerada junto com a seguinte: sozinha, o XTTS fica instável.
+MIN_CHUNK_CHARS = 15
+# Escolhidos de ouvido pelo usuário (2026-12-19): mais soltos que o padrão do modelo (0,75 / 5,0 / 0,85),
+# que soava robótico.
+TEMPERATURE, REPETITION_PENALTY, TOP_P = 0.9, 3.0, 0.92
+SENTENCE_PAUSE_S = 0.25
+# Na placa, cada frase é gerada em 4 versões de uma vez e só a mais parecida com a amostra é falada
+# (8 quase não melhora e gasta mais VRAM; docs/PERFORMANCE.md). Em CPU é sempre 1.
+CANDIDATES = 4
+
+
+def _pick_candidate(scores: list[float], lengths: list[int]) -> int:
+    """Índice da versão mais parecida com a amostra, fora as esticadas ou engolidas."""
+    median = sorted(lengths)[len(lengths) // 2]
+    ok = [i for i, n in enumerate(lengths) if 0.65 * median <= n <= 1.35 * median]
+    return max(ok, key=lambda i: scores[i])
 
 
 def _split_text(text: str, limit: int = MAX_CHUNK_CHARS) -> list[str]:
-    """Divide em blocos que cabem no XTTS: por frase, depois por vírgula, depois por palavra.
+    """Um bloco por frase (cada uma ganha entonação de fim); as longas demais, por vírgula ou palavra.
     O divisor do próprio XTTS exige o spaCy; sem ele, todo texto longo caía no caminho lento."""
     chunks: list[str] = []
     cur = ""
@@ -94,7 +110,7 @@ def _split_text(text: str, limit: int = MAX_CHUNK_CHARS) -> list[str]:
             piece = piece[cut:].strip()
         if not piece:
             continue
-        if cur and len(cur) + 1 + len(piece) > limit:
+        if cur and (len(cur) >= MIN_CHUNK_CHARS or len(cur) + 1 + len(piece) > limit):
             chunks.append(cur)
             cur = ""
         cur = f"{cur} {piece}" if cur else piece
@@ -369,6 +385,37 @@ class TTSEngine:
             self._latents_key = key
         return self._latents  # type: ignore[return-value]
 
+    def _best_take(self, model, text: str, language: str, gpt_cond, speaker_emb):
+        """Gera CANDIDATES versões em lote e devolve a de timbre mais próximo da amostra."""
+        import torch
+        import torch.nn.functional as F
+
+        gpt = model.gpt
+        tokens = torch.IntTensor(model.tokenizer.encode(text.strip().lower(), lang=language)).unsqueeze(0).to(model.device)
+        text_len = torch.tensor([tokens.shape[-1]], device=model.device)
+        target = F.normalize(speaker_emb.flatten(), dim=0)
+        takes, scores = [], []
+        with torch.inference_mode():
+            batch = gpt.generate(
+                cond_latents=gpt_cond, text_inputs=tokens, do_sample=True, num_beams=1,
+                num_return_sequences=CANDIDATES, temperature=TEMPERATURE, top_k=model.config.top_k, top_p=TOP_P,
+                repetition_penalty=REPETITION_PENALTY, length_penalty=model.config.length_penalty,
+                output_attentions=False,
+            )
+            for codes in batch:
+                end = (codes == gpt.stop_audio_token).nonzero()  # o lote é preenchido até a mais longa
+                codes = codes[: int(end[0]) + 1 if len(end) else len(codes)].unsqueeze(0)
+                latents = gpt(
+                    tokens, text_len, codes,
+                    torch.tensor([codes.shape[-1] * gpt.code_stride_len], device=model.device),
+                    cond_latents=gpt_cond, return_attentions=False, return_latent=True,
+                )
+                wav = model.hifigan_decoder(latents, g=speaker_emb).flatten()
+                emb = model.get_speaker_embedding(wav.unsqueeze(0), int(model.config.audio.output_sample_rate))
+                takes.append(wav)
+                scores.append(float(F.normalize(emb.flatten(), dim=0) @ target))
+        return takes[_pick_candidate(scores, [len(t) for t in takes])].cpu().numpy()
+
     def _synth_clone(self, text: str, language: str, sample: Path) -> bytes:
         """Clone direto pelo modelo XTTS (latentes em cache, WAV em memória)."""
         import numpy as np
@@ -382,18 +429,21 @@ class TTSEngine:
             chunk = _clean_for_tts(chunk)
             if not re.search(r"\w", chunk):
                 continue
-            out = model.inference(
-                chunk, language, gpt_cond, speaker_emb,
-                temperature=cfg.temperature,
-                length_penalty=cfg.length_penalty,
-                repetition_penalty=cfg.repetition_penalty,
-                top_k=cfg.top_k,
-                top_p=cfg.top_p,
-                enable_text_splitting=False,
-            )
+            if self._device == "cuda":
+                take = self._best_take(model, chunk, language, gpt_cond, speaker_emb)
+            else:
+                take = model.inference(
+                    chunk, language, gpt_cond, speaker_emb,
+                    temperature=TEMPERATURE,
+                    length_penalty=cfg.length_penalty,
+                    repetition_penalty=REPETITION_PENALTY,
+                    top_k=cfg.top_k,
+                    top_p=TOP_P,
+                    enable_text_splitting=False,
+                )["wav"]
             if parts:
-                parts.append(np.zeros(int(rate * 0.15), dtype=np.float32))  # respiro entre blocos
-            parts.append(np.asarray(out["wav"], dtype=np.float32))
+                parts.append(np.zeros(int(rate * SENTENCE_PAUSE_S), dtype=np.float32))
+            parts.append(np.asarray(take, dtype=np.float32))
         if not parts:
             return _silence_wav()
         wav = np.clip(np.concatenate(parts), -1.0, 1.0)

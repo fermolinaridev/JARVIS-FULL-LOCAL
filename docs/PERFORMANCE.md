@@ -14,6 +14,19 @@ o timbre além do ruído, então os valores originais ficaram.
 No A20 por USB, do envio ao início do som: 4,9 s, 3,7 s e 2,8 s em três perguntas (antes ~14 s, esperando a resposta
 inteira). VRAM total com LLM e voz: 6,6 a 7,0 GB de 8; modo jogo: 1,7 GB. Carga da voz: 39 s a frio, 15 s ao sair do modo jogo.
 
+### Aproximar da amostra (2026-12-19)
+
+Similaridade pelo codificador do próprio XTTS, o mesmo usado na escolha, então o ganho é um pouco otimista. Referência: trechos
+de 3 s da amostra contra o resto dela dão 0,71 a 0,82.
+
+| Técnica | Efeito |
+|---|---|
+| Melhor de 4 (**usada**) | frase curta 0,501 → 0,522; resposta de ~11 s 0,713 → 0,742 (5 falas); 0,60 → 0,77 s e 3,8 → 4,8 s para gerar |
+| Melhor de 8 | quase igual à de 4; pico de 2,8 GB de VRAM contra 2,2 GB |
+| Deslocar o vetor da voz contra o desvio médio | piora (0,573 → 0,504) |
+| `gpt_cond_chunk_len` 3 ou 6 s | sem diferença (0,575 / 0,577) |
+| Equalizar para o espectro da amostra | sem diferença no número (0,574 → 0,571) |
+
 As seções abaixo são de 2026-12-17, quando o padrão era CPU.
 
 ## Ambiente (2026-12-17)

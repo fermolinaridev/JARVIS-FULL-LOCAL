@@ -2,6 +2,7 @@ package net.jarvis.os.local
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalCommandsTest {
@@ -91,5 +92,15 @@ class LocalCommandsTest {
         assertEquals(LocalCommand.Night(true), on("modo noturno"))
         assertEquals(LocalCommand.Night(false), on("bom dia"))
         assertNull(on("ligar a luz"))
+    }
+
+    @Test fun powerOffPc() {
+        for (t in listOf("Jarvis, desliga o computador", "desligar o PC", "pode desligar meu computador", "desliga o computador pra mim."))
+            assertEquals(t, LocalCommand.PowerOffPc, on(t))
+        for (t in listOf("não desliga o computador", "desliga a música", "desligar o alarme", "como desligar o computador da sala"))
+            assertTrue(t, on(t) != LocalCommand.PowerOffPc)
+        for (t in listOf("sim", "Jarvis, confirma", "pode desligar", "Sim, pode.")) assertEquals(t, true, LocalCommands.parseYesNo(t))
+        for (t in listOf("não", "Jarvis, cancela", "não desliga")) assertEquals(t, false, LocalCommands.parseYesNo(t))
+        for (t in listOf("que horas são", "simule uma coisa", "pode tocar música")) assertNull(t, LocalCommands.parseYesNo(t))
     }
 }

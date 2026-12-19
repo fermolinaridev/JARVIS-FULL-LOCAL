@@ -6,7 +6,7 @@ Estado em 2026-12-17. O que está marcado como *previsto* ainda não existe no c
 
 | Componente | Onde | Estado |
 |---|---|---|
-| **JARVIS Core** | Python, este repositório (`main.py`, `brain.py`, `tools.py`, `tts_engine.py`…) | Existe: HUD desktop, LLM (Ollama), ferramentas, memória, voz XTTS-v2 |
+| **JARVIS Core** | Python, este repositório (`main.py`, `brain.py`, `tools.py`, `tts_engine.py` em processo próprio via `tts_proxy.py`/`tts_worker.py`…) | Existe: HUD desktop, LLM (Ollama), ferramentas, memória, voz XTTS-v2 |
 | **JARVIS Link** (lado PC) | `link/` | **Implementado**: API v1 autenticada, USB e Wi-Fi, eventos por dispositivo, adb |
 | **JARVIS Link** (lado Android) | `android/` (*previsto*, fase 3) | Especificado pelo cliente de referência `tests/link_client.py` |
 | **JARVIS OS** | App Kotlin no Galaxy A20 (`android/`) | MVP: pareamento, conversa, voz, ações, funções offline e painel do PC |

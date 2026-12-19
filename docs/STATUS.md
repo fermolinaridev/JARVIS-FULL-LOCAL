@@ -19,6 +19,22 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
    **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
 
+## Desligar o PC e botão do microfone, app 1.7.0 (2026-12-19)
+
+- **Desligar o PC:** tocar em COMPUTADOR, menu → DESLIGAR O COMPUTADOR, ou "Jarvis, desliga o computador". Pergunta, espera o "sim" (toque ou
+  voz) e conta 10 s, ainda canceláveis. Sem `/f`: programa com trabalho não salvo segura o desligamento. No PC, o mesmo pedido abre a
+  confirmação do HUD. `JARVIS_POWER_DRY=1` percorre tudo sem desligar. O comando real do Windows ainda não foi executado em teste.
+- **Microfone:** botão ao lado do USB. Desligado, nem "JARVIS" nem o ditado abrem o microfone. O modo jogo desliga sozinho e devolve ao sair;
+  religar à mão durante o jogo vale até o próximo jogo.
+- Religar o PC pelo celular depende do Wake-on-LAN, ainda não habilitado na BIOS e no Windows (`WAKE_ON_LAN.md`).
+
+## Modo jogo leve (2026-12-19)
+
+Pedido do usuário: no modo jogo, no máximo 100 MB e nada na placa; a volta pode demorar. A voz foi para um processo próprio, encerrado no
+modo jogo. Medido: 9 a 22 MB de RAM e 55 a 60 MB reservados; a voz volta em 26 s. Detalhes em `GAME_MODE.md` e `PERFORMANCE.md`.
+Corrigido junto: abrir o atalho com o JARVIS já aberto não fazia nada (o `jarvis.log` ficava preso) e a porta agora é 8765 sempre que
+estiver livre. Falta testar com um jogo real.
+
 ## Tela "tocando agora" com a capa, app 1.6.0 (2026-12-19)
 
 Capa grande, título, progresso e botões, para a música do PC e a do celular; abre sozinha com o aparelho parado. Detalhes e o que falta
@@ -104,7 +120,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.6.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.7.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 

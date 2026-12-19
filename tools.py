@@ -163,6 +163,25 @@ def _run_shell(command: str, timeout: int, is_dangerous: bool) -> dict[str, Any]
         return {"command": command, "error": str(e), "dangerous": is_dangerous}
 
 
+def shutdown_pc() -> dict[str, Any]:
+    """Desliga o computador, depois da confirmação do usuário na tela."""
+    import power_off
+    outcome = CONFIRMATIONS.ask("Desligar o computador", 0, kind="power")
+    if outcome != "approved":
+        return {"ok": False, "error": "NÃO desligado: " + (
+            "o usuário recusou." if outcome == "denied" else "o prazo de confirmação na tela venceu.")}
+
+    def run() -> None:
+        try:
+            power_off.shutdown_now()
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            print(f"[POWER] não desligou: {e}", flush=True)
+    t = threading.Timer(6, run)  # tempo de o JARVIS responder
+    t.daemon = True
+    t.start()
+    return {"ok": True}
+
+
 def read_file(path: str, max_chars: int = 8000) -> dict[str, Any]:
     p = Path(path).expanduser()
     if not p.exists():
@@ -827,6 +846,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         {"top_n": {"type": "integer", "default": 10}}),
     _fn("execute_shell", "Executa um comando shell. O sistema pede a confirmação do usuário na tela antes de rodar.",
         {"command": {"type": "string"}, "timeout": {"type": "integer", "default": 30}}, ["command"]),
+    _fn("shutdown_pc", "Desliga o computador. Só quando o usuário pedir. O sistema pede a confirmação dele na tela."),
     _fn("read_file", "Lê o conteúdo (texto) de um arquivo.",
         {"path": {"type": "string"}}, ["path"]),
     _fn("list_directory", "Lista o conteúdo de um diretório.",
@@ -914,6 +934,7 @@ TOOL_REGISTRY: dict[str, Callable[..., Any]] = {
     "get_system_status": get_system_status,
     "list_processes": list_processes,
     "execute_shell": execute_shell,
+    "shutdown_pc": shutdown_pc,
     "read_file": read_file,
     "list_directory": list_directory,
     "get_current_time": get_current_time,

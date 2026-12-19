@@ -1,5 +1,19 @@
 # Desempenho da voz
 
+## Modo jogo leve (2026-12-19)
+
+RAM privada em uso / reservada (commit), somando os processos do JARVIS; VRAM é o total do PC, com a área de trabalho.
+
+| Estado | RAM | Reservada | VRAM |
+|---|---|---|---|
+| Normal (LLM e voz carregados) | 1,8 GB | 5,3 GB | 7,0 GB |
+| Modo jogo, antes desta mudança | ~2,0 GB (working set) | 3,1 GB | 1,4 GB |
+| Modo jogo | 9 a 22 MB | 55 a 60 MB | 1,2 GB |
+
+O valor maior é com a página JOGO aberta e o PresentMon coletando. CPU: ~3% de um núcleo (10 s). Entrar leva 0,7 s; a voz volta em
+26 s e o LLM na primeira pergunta. Não entram na conta o servidor do Ollama (~60 MB, sem modelo), o servidor adb (~13 MB), que são de
+outros programas, nem o `nvidia-smi`, que abre e fecha a cada leitura (~22 MB). Impacto em FPS num jogo real: não medido.
+
 ## Voz na placa por padrão (2026-12-19)
 
 | Medida | CPU (4 threads) | CUDA |

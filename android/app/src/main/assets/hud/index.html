@@ -89,7 +89,7 @@
   .row { display: flex; gap: 10px; }
   .row .btn { flex: 1; height: 48px; }
   .err { color: var(--danger); font-size: 13px; min-height: 18px; }
-  .menu-item { height: 50px; text-align: left; }
+  .menu-item { height: 50px; flex-shrink: 0; text-align: left; }
 
   #timers { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 0 12px; }
   .tm { font-size: 14px; color: var(--text-bright); border: 1px solid var(--gold-dim); border-radius: 14px;
@@ -111,6 +111,11 @@
   #reactor.listening .ring.r3 { border-color: var(--gold-glow); box-shadow: 0 0 30px rgba(255,210,122,0.55); }
   #reactor.listening .core { animation: fast 1.6s ease-in-out infinite; }
   #mic-chip, #wake-chip, #lock-chip { margin-right: 6px; }
+  #mic-sw { display: inline-flex; align-items: center; justify-content: center; height: 34px; width: 44px; margin-left: 8px; vertical-align: middle; }
+  #mic-sw svg { width: 20px; height: 20px; }
+  #mic-sw.off { color: var(--danger); border-color: rgba(240,88,74,0.6); background: rgba(240,88,74,0.12); }
+  body.mic-off #mic-btn, body.mic-off #h-mic { opacity: .35; }
+  @media (orientation: portrait) { #wake-chip span { display: none; } }
   #lp-folders { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   #lp-folders .btn { height: 34px; font-size: 12px; padding: 0 12px; }
 
@@ -404,7 +409,7 @@
     <span style="display:flex;align-items:center;gap:10px">
       <button id="back-home" class="btn icon" data-icon="home" aria-label="Início" style="display:none;height:34px;width:40px"></button>
       <span class="brand" id="brand">J.A.R.V.I.S.</span></span>
-    <span><span id="lock-chip" class="chip warn" style="display:none">TRAVADA</span><span id="wake-chip" class="chip warn" style="display:none">● DIGA JARVIS</span><span id="mic-chip" class="chip bad" style="display:none">● MIC</span> <span id="link" class="chip">INICIANDO</span></span>
+    <span><span id="lock-chip" class="chip warn" style="display:none">TRAVADA</span><span id="wake-chip" class="chip warn" style="display:none">●<span> DIGA JARVIS</span></span><span id="mic-chip" class="chip bad" style="display:none">● MIC</span> <span id="link" class="chip">INICIANDO</span><button id="mic-sw" class="btn icon" aria-label="Ligar ou desligar o microfone"></button></span>
   </header>
   <!-- Command Center (página inicial) -->
   <section id="page-home" class="page">
@@ -706,6 +711,16 @@
     </div>
   </div>
 
+  <!-- Desligar o PC -->
+  <div id="pcoff" class="overlay">
+    <h2 id="pcoff-t">DESLIGAR O COMPUTADOR?</h2>
+    <p id="pcoff-p"></p>
+    <div class="row">
+      <button id="pcoff-no" class="btn">CANCELAR</button>
+      <button id="pcoff-yes" class="btn danger">DESLIGAR</button>
+    </div>
+  </div>
+
   <!-- Menu -->
   <div id="menu" class="overlay">
     <h2>JARVIS OS</h2>
@@ -714,6 +729,7 @@
     <button id="wake-btn" class="btn menu-item" style="display:none">ATENDER POR "JARVIS": NÃO</button>
     <button id="stt-btn" class="btn menu-item" style="display:none">RECONHECER FALA: AUTOMÁTICO</button>
     <button id="pc-btn" class="btn menu-item">PAINEL DO PC</button>
+    <button id="pcoff-btn" class="btn menu-item">DESLIGAR O COMPUTADOR</button>
     <button id="lock-btn" class="btn menu-item">TRAVAR NESTA PÁGINA</button>
     <button id="autop-btn" class="btn menu-item">TROCAS AUTOMÁTICAS DE PÁGINA</button>
     <button id="lan-btn" class="btn menu-item">PC NO WI-FI</button>
@@ -995,7 +1011,7 @@
     if (online()) {
       $('t-pc').className = 'tile';
       $('pc-state').textContent = 'ONLINE';
-      $('pc-ai').textContent = (S.info.model || 'LLM ?') + (S.info.llm_ok ? '' : ' (fora)') + ' · voz ' + (S.info.tts_ok ? 'OK' : 'indisponível');
+      $('pc-ai').textContent = (S.info.model || 'LLM ?') + (S.info.llm_ok ? '' : ' (fora)') + ' · voz ' + (S.info.tts_ok ? 'OK' : 'indisponível') + ' · toque para desligar';
     } else {
       $('t-pc').className = 'tile na';
       $('pc-state').textContent = S.link === 'RECONNECTING' ? 'procurando…' : 'fora do ar';
@@ -1068,7 +1084,7 @@
     return day + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
   handlers.home = function (d) {
-    if (d.modes) { S.modes = d.modes; S.mode = d.modes.mode; }
+    if (d.modes) { S.modes = d.modes; S.mode = d.modes.mode; micForMode(S.mode); }
     if (d.weather) S.weather = d.weather;
     if (d.agenda) S.agenda = d.agenda;
     drawHome();
@@ -1120,7 +1136,7 @@
   orientLabel();
   handlers.mode = function (d) {
     if (d.mode === 'developer' && S.mode && S.mode !== 'developer' && NAV.page !== 'dev' && autoOk('auto_dev')) go('dev', { auto: true });
-    if (d.mode) S.mode = d.mode;
+    if (d.mode) { S.mode = d.mode; micForMode(d.mode); }
     if (d.state && d.state.real) S.modes = d.state;
     S.modeBusy = null; drawHome();
   };
@@ -1140,7 +1156,37 @@
     else go(g);
   };
   $('back-home').onclick = function () { go('home'); };
-  $('t-pc').onclick = function () { if (!online() && confirm('Ligar o computador pela rede (Wake-on-LAN)?')) B.wakePc(); };
+  $('t-pc').onclick = function () {
+    if (online()) B.pcOff('ask');
+    else if (confirm('Ligar o computador pela rede (Wake-on-LAN)?')) B.wakePc();
+  };
+  // -- desligar o PC: pergunta, contagem e cancelamento (por toque ou por voz)
+  var OFF = { timer: 0, end: 0 };
+  function offClose() { clearInterval(OFF.timer); show('pcoff', false); }
+  handlers.pc_off = function (d) {
+    clearInterval(OFF.timer);
+    if (d.state === 'ask' || d.state === 'countdown') {
+      var go_ = d.state === 'countdown';
+      OFF.end = Date.now() + (d.seconds || 0) * 1000;
+      $('pcoff-yes').style.display = go_ ? 'none' : '';
+      $('pcoff-p').textContent = go_ ? 'Ainda dá para cancelar.' : 'Salve o que estiver aberto. Programa com trabalho não salvo segura o desligamento.';
+      var tick = function () {
+        var s = Math.max(0, Math.ceil((OFF.end - Date.now()) / 1000));
+        $('pcoff-t').textContent = go_ ? 'DESLIGANDO EM ' + s : 'DESLIGAR O COMPUTADOR?';
+        if (!s && !go_) offClose();
+      };
+      tick(); OFF.timer = setInterval(tick, 250);
+      if (document.activeElement) document.activeElement.blur(); // o teclado cobriria os botões
+      show('menu', false); show('pcoff', true);
+      return;
+    }
+    offClose();
+    if (d.state === 'off') { note('O computador está desligando.'); micRelease(); }
+    if (d.state === 'failed') { note('Não desligou: ' + (d.message || '?')); }
+  };
+  $('pcoff-yes').onclick = function () { B.pcOff('confirm'); };
+  $('pcoff-no').onclick = function () { offClose(); B.pcOff('cancel'); };
+  $('pcoff-btn').onclick = function () { show('menu', false); B.pcOff('ask'); };
   $('h-talk').onclick = function () { go('assistant'); setTimeout(function () { $('input').focus(); }, 50); };
   $('h-mic').onclick = function () { go('assistant', { auto: true }); $('mic-btn').onclick(); };
   setInterval(function () { if (NAV.page === 'home' || NAV.page === 'night') B.refreshHome(); }, 10 * 60000);
@@ -1768,6 +1814,7 @@
       else if ($('notes').className.indexOf('show') >= 0) show('notes', false);
       else if ($('weather').className.indexOf('show') >= 0) show('weather', false);
       else if ($('autop').className.indexOf('show') >= 0) show('autop', false);
+      else if ($('pcoff').className.indexOf('show') >= 0) $('pcoff-no').click();
       else if ($('menu').className.indexOf('show') >= 0) show('menu', false);
       else if ($('confirm').className.indexOf('show') >= 0) B.confirmPairing(false);
       else if (NAV.page !== 'home') goBack();
@@ -1902,6 +1949,7 @@
     mute: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 9l5 6M21 9l-5 6" />',
     menu: '<path d="M4 7h16M4 12h16M4 17h16" />',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />',
+    micoff: '<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /><path d="M3 3l18 18" />',
     home: '<path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" />',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />',
     note: '<path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h4" />',
@@ -1944,12 +1992,35 @@
     }
   };
 
+  // -- botão do microfone no topo. O modo jogo desliga sozinho e, ao sair, devolve como estava.
+  function micOn() { return pref('mic_on') !== '0'; }
+  function drawMicSw() {
+    var on = micOn();
+    $('mic-sw').innerHTML = svgIcon(on ? 'mic' : 'micoff');
+    $('mic-sw').className = 'btn icon ' + (on ? 'on' : 'off');
+    document.body.classList.toggle('mic-off', !on);
+  }
+  function micSet(on) {
+    B.prefSet('mic_on', on ? '1' : '0'); B.setMicEnabled(on);
+    drawMicSw();
+  }
+  function micRelease() { if (pref('mic_auto') === '1') { B.prefSet('mic_auto', ''); micSet(true); } }
+  function micForMode(m) {   // só age na troca: quem religar à mão durante o jogo continua com ele ligado
+    var last = pref('mic_mode');
+    if (!m || m === last) return;
+    B.prefSet('mic_mode', m);
+    if (m === 'gaming') { if (micOn()) { B.prefSet('mic_auto', '1'); micSet(false); } }
+    else micRelease();
+  }
+  $('mic-sw').onclick = function () { B.prefSet('mic_auto', ''); micSet(!micOn()); note(micOn() ? 'microfone ligado' : 'microfone desligado'); };
+
   // -- palavra de ativação "JARVIS" (escuta local no aparelho; liga e desliga no menu)
   S.wake = 'off';
   function pref(k) { try { return B.prefGet(k); } catch (e) { return ''; } }
   function drawWake() {
     var on = S.wake === 'on';   // microfone aberto esperando o nome: sempre indicado
     $('wake-chip').style.display = on ? '' : 'none';
+    drawMicSw();
     $('a-status').textContent = ambientStatus();
     $('wake-btn').textContent = 'ATENDER POR "JARVIS": ' + (pref('wake') === '1' ? 'SIM' : 'NÃO');
     $('stt-btn').textContent = 'RECONHECER FALA: ' + (pref('stt') === 'local' ? 'SÓ NO APARELHO' : 'AUTOMÁTICO (GOOGLE)');
@@ -1961,7 +2032,7 @@
     if (d.state === 'heard') {
       S.wake = 'off'; wake();
       var open = document.querySelectorAll('.overlay.show');
-      for (var i = 0; i < open.length; i++) if (open[i].id !== 'pair' && open[i].id !== 'confirm') open[i].classList.remove('show');
+      for (var i = 0; i < open.length; i++) if (open[i].id !== 'pair' && open[i].id !== 'confirm' && open[i].id !== 'pcoff') open[i].classList.remove('show');
       if (NAV.page !== 'assistant') go('assistant', { auto: true });
       $('input').value = ''; setMic('starting');
     } else S.wake = d.state;

@@ -193,7 +193,25 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    /** Botão do topo (e modo jogo): com ele desligado nada abre o microfone, nem "JARVIS" nem o ditado. */
+    private fun micEnabled() = uiPrefs.getString("mic_on", "1") != "0"
+
+    private fun setMicEnabled(on: Boolean) {
+        uiPrefs.edit().putString("mic_on", if (on) "1" else "0").apply()
+        if (!on) {
+            listener.stop()
+            voice.stop()
+            deliver("wake", JSONObject().put("state", "off"))
+            onMic(JSONObject().put("state", "idle"))
+            voice.close() // libera a memória do modelo
+        } else syncWake()
+    }
+
     private fun startMic() {
+        if (!micEnabled()) {
+            onMic(JSONObject().put("state", "error").put("message", "microfone desligado: ligue no botão ao lado do USB"))
+            return
+        }
         if (Build.VERSION.SDK_INT >= 23 &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -220,7 +238,7 @@ class MainActivity : Activity() {
 
     private fun micGranted() = Build.VERSION.SDK_INT < 23 ||
         checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    private fun wakeOn() = uiPrefs.getString("wake", "0") == "1" && voice.available
+    private fun wakeOn() = uiPrefs.getString("wake", "0") == "1" && voice.available && micEnabled()
     private fun localVoice() = uiPrefs.getString("stt", "auto") == "local" && voice.available
 
     private fun onMic(d: JSONObject) {
@@ -518,6 +536,8 @@ class MainActivity : Activity() {
             uiPrefs.edit().putString("orientation", mode).apply()
             runOnUiThread { applyOrientation() }
         }
+        @JavascriptInterface fun setMicEnabled(on: Boolean) = runOnUiThread { this@MainActivity.setMicEnabled(on) }
+        @JavascriptInterface fun pcOff(op: String) { if (op in setOf("ask", "confirm", "cancel")) controller.pcOff(op) }
         @JavascriptInterface fun wakePc() = controller.wakePc()
         @JavascriptInterface fun offlineCache(): String = controller.offlineCache().toString()
         @JavascriptInterface fun layoutGet(): String = controller.layoutJson()

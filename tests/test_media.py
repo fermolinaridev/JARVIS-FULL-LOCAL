@@ -9,6 +9,7 @@ import json
 import sys
 import threading
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -128,6 +129,11 @@ class MediaRoutesTest(LinkTestBase):
         self.assertEqual((st, out["ok"]), (200, True))
         st, _ = c.request("POST", "/api/v1/media/control", {"cmd": "format c:"})
         self.assertEqual(st, 400)
+        self.svc.media.pause(True)                  # modo jogo: vai pela tecla de mídia
+        with mock.patch("link.actions.execute", return_value={"ok": True}) as run:
+            st, out = c.request("POST", "/api/v1/media/control", {"cmd": "next"})
+        self.assertEqual((st, out["ok"]), (200, True))
+        run.assert_called_once_with("media.next", {})
         c2 = self.paired("B", scopes=["telemetry"])
         st, _ = c2.request("POST", "/api/v1/media/control", {"cmd": "toggle"})
         self.assertEqual(st, 403)

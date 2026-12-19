@@ -10,6 +10,7 @@ import time
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from . import actions
 from .modes import MODES
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -210,8 +211,12 @@ def r_media_control(h: "LinkHandler", svc: "LinkService", dev: "Device", body: d
     cmd = body.get("cmd")
     if not isinstance(cmd, str):
         raise ApiError(400, "bad_field", "'cmd' precisa ser texto")
+    keys = {"toggle": "media.play_pause", "next": "media.next", "prev": "media.previous"}
     try:
-        out = svc.media.control(cmd)
+        if svc.media.paused and cmd in keys:  # modo jogo: sem a ponte, vai pela tecla de mídia
+            out = actions.execute(keys[cmd], {})
+        else:
+            out = svc.media.control(cmd)
     except ValueError as e:
         raise ApiError(400, "bad_params", str(e)) from None
     h._json(200, {"ok": bool(out.get("ok")), "error": out.get("error")})
@@ -231,7 +236,27 @@ def r_power_info(h: "LinkHandler", svc: "LinkService", dev: "Device", body: Any,
     h._json(200, power_info())
 
 
+def r_power_off(h: "LinkHandler", svc: "LinkService", dev: "Device", body: dict[str, Any], q: Any) -> None:
+    """Desligar o PC: `ask` devolve um código, `confirm` com esse código inicia a contagem, `cancel` desfaz."""
+    from .server import ApiError
+    op = body.get("op")
+    if op == "ask":
+        out: dict[str, Any] | None = svc.power.ask(dev.id)
+    elif op == "confirm":
+        code = body.get("confirm")
+        out = svc.power.confirm(dev.id, code) if isinstance(code, str) else None
+        if out is None:
+            raise ApiError(409, "confirm_invalid", "confirmação vencida ou já usada: peça de novo")
+    elif op == "cancel":
+        out = {"state": "cancelled", "had": svc.power.cancel()}
+    else:
+        raise ApiError(400, "bad_field", "'op' precisa ser ask, confirm ou cancel")
+    svc.audit.write("power_off", device=dev.id, op=op, transport=h.server.transport)
+    h._json(200, {"ok": True, **out})
+
+
 ROUTES.update({
+    ("POST", "/api/v1/power/off"): (r_power_off, "actions", True),
     ("GET", "/api/v1/power/info"): (r_power_info, "telemetry", True),
 })
 

@@ -61,6 +61,11 @@ O JARVIS usa uma sessão ETW com nome próprio (`JARVIS_PresentMon`): nunca ence
 ## Impacto no jogo
 
 - Coleta só com a página JOGO visível (1 s) ou MONITOR (2 s); nada no modo ambiente.
+- **Core leve**: ao entrar no modo jogo, o processo da voz (`tts_worker.py`) é encerrado, a ponte de mídia e o detector de palmas param
+  e a janela do HUD no PC se fecha (ela é animada e usa a placa). Sobra o servidor que manda os dados ao celular. Ficam de fora durante o
+  jogo: nome e capa da música do PC (os botões seguem, pela tecla de mídia). Abrir o atalho do JARVIS mostra uma página parada com
+  "Sair do modo jogo". Números em `PERFORMANCE.md`.
+- **Microfone do celular**: desliga ao entrar no modo jogo e volta ao sair, se estava ligado. O botão ao lado do USB liga e desliga a qualquer hora.
 - No perfil Jogo o Core recusa LLM e síntese de voz; as respostas do celular saem da biblioteca de voz guardada.
 - A detecção custa uma chamada `GetForegroundWindow` a cada 3 s.
 

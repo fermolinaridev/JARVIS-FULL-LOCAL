@@ -220,6 +220,10 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             "dev.attention" -> if (voiceEnabled) speaker.speak(VoiceLibrary.DEV_ATTENTION)
             "layout.changed" -> io.execute { syncLayout() }
             "weather.changed" -> io.execute { loadHome() }
+            "power.off" -> {
+                if (payload.optString("state") != "countdown") pcOffUntil = 0
+                emit("pc_off", payload)
+            }
             "mode.changed" -> emit("mode", JSONObject().put("mode", payload.optString("mode"))
                 .put("state", payload.optJSONObject("state") ?: JSONObject()))
         }
@@ -247,6 +251,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     fun send(text: String) {
         val t = text.trim().take(2000)
         if (t.isEmpty()) return
+        if (pcOffOpen()) LocalCommands.parseYesNo(t)?.let { yes -> pcOff(if (yes) "confirm" else "cancel"); return }
         LocalCommands.parse(t, coreOnline())?.let { cmd ->
             // controle de música sem nada tocando no aparelho: não é do player local
             val idleControl = cmd is LocalCommand.Music && cmd.op != "play" && !player.active
@@ -344,6 +349,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
             LocalCommand.OpenSpotify ->
                 if (openSpotify()) localReply(VoiceLibrary.OPENING_SPOTIFY) else localReply(VoiceLibrary.NO_SPOTIFY)
             LocalCommand.WakePc -> wakePc()
+            LocalCommand.PowerOffPc -> pcOff("ask")
             is LocalCommand.Night -> emit("night", JSONObject().put("on", cmd.on))
             LocalCommand.TellTime -> {
                 val now = Date()
@@ -700,6 +706,50 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
                 waking = false
             }
         }, "jarvis-wol").apply { isDaemon = true; start() }
+    }
+
+    @Volatile private var pcOffCode: String? = null
+    @Volatile private var pcOffUntil = 0L
+    private fun pcOffOpen() = System.currentTimeMillis() < pcOffUntil
+
+    /**
+     * Desligar o PC: "ask" pergunta na tela (e por voz), "confirm" inicia a contagem no Core,
+     * "cancel" desiste, inclusive durante a contagem. O Core só aceita o código que ele mesmo deu.
+     */
+    fun pcOff(op: String) {
+        val c = client
+        if (c == null || !coreOnline()) {
+            pcOffUntil = 0
+            emit("pc_off", JSONObject().put("state", "closed"))
+            if (op == "ask") localReply(VoiceLibrary.PC_ALREADY_OFF)
+            return
+        }
+        io.execute {
+            try {
+                val body = JSONObject().put("op", op)
+                if (op == "confirm") body.put("confirm", pcOffCode ?: "")
+                val r = c.request("POST", "/api/v1/power/off", body)
+                val j = r.json
+                if (r.status != 200 || j == null) {
+                    pcOffUntil = 0
+                    emit("pc_off", JSONObject().put("state", "failed").put("message", LinkClient.describe(r)))
+                    return@execute
+                }
+                val seconds = j.optInt("expires_in", j.optInt("seconds"))
+                pcOffCode = j.optString("confirm").ifEmpty { null }
+                pcOffUntil = if (op == "cancel") 0 else System.currentTimeMillis() + seconds * 1000L
+                // o código fica aqui: a tela só precisa do estado
+                emit("pc_off", JSONObject().put("state", j.optString("state")).put("seconds", seconds))
+                localReply(when (op) {
+                    "ask" -> VoiceLibrary.PC_OFF_ASK
+                    "confirm" -> VoiceLibrary.PC_OFF_GO
+                    else -> VoiceLibrary.PC_OFF_CANCELLED
+                })
+            } catch (_: Exception) {
+                pcOffUntil = 0
+                emit("pc_off", JSONObject().put("state", "failed").put("message", "sem conexão com o Core"))
+            }
+        }
     }
 
     private fun syncNotes(c: LinkClient) {

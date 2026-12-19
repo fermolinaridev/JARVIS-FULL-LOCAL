@@ -59,6 +59,7 @@ class MediaSessions:
         self._lines: queue.Queue[str | None] = queue.Queue()
         self._lock = threading.Lock()
         self._fail_until = 0.0
+        self.paused = False  # modo jogo: a ponte (PowerShell, ~65 MB) fica fechada
         self._cache: tuple[float, dict[str, Any]] | None = None
         self._cover: dict[str, Any] | None = None  # só a última, só na memória
 
@@ -114,6 +115,8 @@ class MediaSessions:
         if not self.available:
             return {"ok": False, "error": "sessões de mídia só no Windows"}
         with self._lock:
+            if self.paused:
+                return {"ok": False, "error": "pausado no modo jogo"}
             if not self._ensure():
                 return {"ok": False, "error": "ponte de mídia indisponível"}
             try:
@@ -176,6 +179,13 @@ class MediaSessions:
             raise ValueError("comando de mídia desconhecido")
         self._cache = None
         return self._ask(cmd)
+
+    def pause(self, on: bool) -> None:
+        self.paused = on
+        self._cache = None
+        if on:
+            self._cover = None
+            self.stop()
 
     def stop(self) -> None:
         with self._lock:

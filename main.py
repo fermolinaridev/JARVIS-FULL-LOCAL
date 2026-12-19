@@ -48,7 +48,7 @@ import tools
 from tools import get_system_status, list_processes
 
 try:
-    import tts_engine  # carrega lazy quando /api/tts é chamado
+    import tts_proxy as tts_engine  # a voz roda em processo próprio (tts_worker.py), iniciado sob demanda
 except Exception as _tts_imp_err:  # noqa: BLE001
     tts_engine = None  # type: ignore[assignment]
     print(f"[JARVIS] TTS local indisponível ({_tts_imp_err}); usando Web Speech.")
@@ -285,11 +285,47 @@ class _CoreAdapter:
     def tts_unload(self) -> bool:
         return tts_engine.ENGINE.unload() if tts_engine else False
 
+    def light(self, on: bool) -> str:
+        """Modo jogo: o Core vira só um repassador de dados. Sem voz, sem palmas e com a RAM devolvida."""
+        if tts_engine:
+            tts_engine.ENGINE.block(on)
+        _set_clap(not on)
+        if on:
+            import gc
+            gc.collect()
+            threading.Timer(5, _trim_memory).start()  # depois que o resto da troca de modo terminar
+        return "ligado" if on else "desligado"
+
     def notes_store(self) -> Any:
         return NOTES
 
 
 LINK = LinkService(_CoreAdapter(), notify_desktop=BUS.publish)
+
+_CLAP: ClapListener | None = None
+_CLAP_WANTED = False  # ligado em main(): testes e importação não abrem o microfone
+
+
+def _set_clap(on: bool) -> None:
+    global _CLAP
+    if _CLAP and not on:
+        _CLAP.stop()
+        _CLAP = None
+    elif on and _CLAP_WANTED and _CLAP is None:
+        listener = ClapListener(on_double_clap=lambda: BUS.publish({"type": "wake", "message": _greeting()}))
+        if listener.start():
+            _CLAP = listener
+
+
+def _trim_memory() -> None:
+    """Devolve ao Windows as páginas que o Core não está usando."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentProcess.restype = ctypes.c_void_p
+    k32.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
+    k32.SetProcessWorkingSetSize(k32.GetCurrentProcess(), ctypes.c_size_t(-1).value, ctypes.c_size_t(-1).value)
 
 
 # --- Handler HTTP --------------------------------------------------------
@@ -493,7 +529,8 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
         # Estáticos
-        rel = url.path if url.path != "/" else "/index.html"
+        home = "/jogo.html" if LINK.modes.mode == "gaming" else "/index.html"  # o HUD animado usa a placa
+        rel = url.path if url.path != "/" else home
         self._serve_static(rel)
 
     def do_POST(self) -> None:
@@ -541,10 +578,20 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": False, "error": "confirmação inexistente, já usada ou vencida"})
             return
 
+        if url.path == "/api/mode":
+            try:
+                self._send_json(200, LINK.modes.set(payload.get("text", ""), by="desktop"))
+            except ValueError as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
         if url.path == "/api/send_message":
             text = (payload.get("text") or "").strip()
             if not text:
                 self._send_json(400, {"ok": False, "error": "vazio"})
+                return
+            if not LINK.modes.llm_allowed() and not BRAIN.is_shortcut(text):
+                self._send_json(409, {"ok": False, "error": "modo jogo: o LLM está descarregado"})
                 return
             threading.Thread(target=process_turn, args=(text,), daemon=True).start()
             self._send_json(200, {"ok": True})
@@ -651,6 +698,13 @@ def _free_port() -> int:
     forced = os.environ.get("JARVIS_PORT")
     if forced:
         return int(forced)
+    # Porta conhecida sempre que der: é por ela que abrir o atalho de novo acha o JARVIS que já está rodando.
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", BACKGROUND_PORT))
+            return BACKGROUND_PORT
+        except OSError:
+            pass
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -736,7 +790,7 @@ def _prewarm_tts() -> None:
         print(f"[{ASSISTANT_NAME}] aquecendo XTTS-v2 em background ...")
         tts_engine.ENGINE.warmup()
         print(f"[{ASSISTANT_NAME}] XTTS-v2 pronto em {time.time() - t0:.1f}s "
-              f"(device={tts_engine.ENGINE._device}, speaker={tts_engine.ENGINE._speaker}).")
+              f"(device={tts_engine.ENGINE.status['device']}).")
     except Exception as e:  # noqa: BLE001
         print(f"[{ASSISTANT_NAME}] prewarm TTS falhou: {e}")
 
@@ -750,6 +804,8 @@ def _prewarm_llm() -> None:
         for _ in BRAIN._stream_chat(warm):  # mesmas opções das perguntas reais
             pass
         print(f"[{ASSISTANT_NAME}] modelo {BRAIN.model} carregado em {time.time() - t0:.1f}s.")
+        if not LINK.modes.llm_allowed():  # entrou no modo jogo durante a carga
+            LINK.core.llm_unload()
     except Exception as e:  # noqa: BLE001
         print(f"[{ASSISTANT_NAME}] prewarm do LLM falhou: {e}")
 
@@ -787,13 +843,11 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}/"
     print(f"[{ASSISTANT_NAME}] servidor iniciado em {url}")
 
-    clap_listener: ClapListener | None = None
+    global _CLAP_WANTED
     if CLAP_ENABLED:
-        clap_listener = ClapListener(
-            on_double_clap=lambda: BUS.publish({"type": "wake", "message": _greeting()})
-        )
-        if clap_listener.available():
-            clap_listener.start()
+        _CLAP_WANTED = True
+        _set_clap(LINK.modes.mode != "gaming")
+        if _CLAP:
             print(f"[{ASSISTANT_NAME}] clap detector ativo (bata 2 palmas pra cumprimentar).")
         else:
             print(f"[{ASSISTANT_NAME}] sounddevice indisponível — clap detector desativado.")
@@ -813,9 +867,10 @@ def main() -> int:
     except KeyboardInterrupt:
         print(f"\n[{ASSISTANT_NAME}] encerrando...")
     finally:
-        if clap_listener:
-            clap_listener.stop()
+        _set_clap(False)
         LINK.stop()
+        if tts_engine:
+            tts_engine.ENGINE.unload()
         server.shutdown()
     return 0
 

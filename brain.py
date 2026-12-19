@@ -129,6 +129,10 @@ class Brain:
         if re.search(r"\b(o que|qual|le|leia|mostra|ler)\b.*\b(area de transferencia|clipboard)\b", norm):
             return self._exec_clipboard()
 
+        # ---- DESLIGAR O PC ---- (a própria ferramenta pede a confirmação na tela)
+        if re.match(r"^(jarvis[, ]+)?(por favor[, ]+)?(pode(s)? )?(desligar?|desligue)( o| meu| o meu)? (computador|pc)( por favor| agora| pra mim| para mim)*$", norm):
+            return self._exec_intent("shutdown_pc", {}, f"Desligando o computador, {USER_TITLE}.")
+
         # ---- VOLUME ----
         if re.search(r"\b(aumenta|sobe|levanta|sube|incrementa)\b.*\bvolume\b|\bmais alto\b|\bvolume.*(mais alto|aumenta|sobe)", norm):
             steps = 8 if re.search(r"\b(muito|bem)\b", norm) else 4
@@ -211,6 +215,8 @@ class Brain:
         yield {"type": "tool_result", "name": tool_name, "result": result}
         if tool_name == "open_app" and not json.loads(result).get("ok"):
             confirm_msg = f"Não consegui abrir {args.get('name')}, {USER_TITLE}."
+        if tool_name == "shutdown_pc" and not json.loads(result).get("ok"):
+            confirm_msg = f"O computador continua ligado, {USER_TITLE}."
         if tool_name == "remember" and not json.loads(result).get("ok"):
             confirm_msg = f"Não consegui guardar isso, {USER_TITLE}."
         yield {"type": "assistant_start"}

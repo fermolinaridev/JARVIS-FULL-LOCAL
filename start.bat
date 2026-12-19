@@ -26,7 +26,12 @@ if "%~1"=="--background" (
   set "JARVIS_CLAP=0"
 )
 
+REM Com o JARVIS ja aberto o jarvis.log fica preso por ele: sem esta troca, abrir o atalho de novo nao fazia nada.
+set "LOG=jarvis.log"
+2>nul (>>"%LOG%" (call )) || set "LOG=jarvis-2.log"
+2>nul (>>"%LOG%" (call )) || set "LOG=nul"
+
 REM Roda minimizado, redirecionando logs
-start "JARVIS" /MIN cmd /c "%PY% -u main.py >> jarvis.log 2>&1"
+start "JARVIS" /MIN cmd /c "%PY% -u main.py >> %LOG% 2>&1"
 
 exit /b 0

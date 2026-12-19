@@ -79,6 +79,7 @@
 | Layout (`/api/v1/layout`) | aparelho só lê; gravação só pelo editor local (Host/Origin do HUD); tipos e tamanhos fechados, cores `#rrggbb`, nomes sem marcação; atalhos só com IDs do catálogo de ações e parâmetros validados |
 | Mídia do PC | API oficial GSMTC; nada vai para o LLM; sem controle por voz do Spotify (só abre o app oficial) |
 | Wake-on-LAN | só broadcast na rede local; o Core apenas informa o MAC a aparelhos pareados; nada exposto à internet; diagnóstico do Windows só de leitura |
+| Desligar o PC | escopo `actions` + código de uso único, 45 s, só do aparelho que pediu; contagem de 10 s cancelável; auditado; nunca forçado; o LLM de um turno remoto não tem essa ferramenta |
 | Quiosque | PIN PBKDF2 com sal e espera crescente após 3 erros; configurações, tela inicial e despareamento pedem PIN; menu de energia sempre disponível; Device Owner só por ação manual do usuário, com botão para devolver o aparelho |
 | Coleta nativa de processos | só leitura (`NtQuerySystemInformation`); sem abrir processos, sem ler memória de outros programas |
 | Avaliação de modelos (`research/`) | dados sintéticos; nenhum dado pessoal no Kaggle |

@@ -26,6 +26,8 @@ sealed class LocalCommand {
     object OpenSpotify : LocalCommand()
     /** Wake-on-LAN: ligar o computador pelo Wi-Fi (funciona com o PC desligado). */
     object WakePc : LocalCommand()
+    /** Desligar o computador: só pergunta; quem desliga é a confirmação. */
+    object PowerOffPc : LocalCommand()
     /** Abrir (true) ou sair (false) do Night Mode. */
     data class Night(val on: Boolean) : LocalCommand()
 }
@@ -122,6 +124,16 @@ object LocalCommands {
         return if (found && total in 1..(24 * 3600)) total else null
     }
 
+    /** Resposta a "quer mesmo desligar?": true = sim, false = não, null = outro assunto. */
+    fun parseYesNo(raw: String): Boolean? {
+        val t = normalize(raw).replace(Regex("^jarvis[,!.:]?\\s+"), "").trim()
+        return when {
+            Regex("^(sim|confirmo|confirma|confirmar|confirmado|quero|isso|com certeza|pode|pode sim|pode desligar|sim,? (pode|pode desligar|desliga|quero|senhor|por favor))$").matches(t) -> true
+            Regex("^(nao|cancela|cancelar|cancele|para|deixa|deixa ligado|nao,? .*|nao desliga)$").matches(t) -> false
+            else -> null
+        }
+    }
+
     fun parse(raw: String, coreOnline: Boolean): LocalCommand? {
         val t = words2digits(normalize(raw)).replace(Regex("^jarvis[,!.:]?\\s+"), "").trim()
         if (t.isEmpty() || t.length > 200) return null
@@ -135,6 +147,8 @@ object LocalCommands {
 
         if (Regex("^(ligar?|liga|ligue|acordar?|acorda|acorde|iniciar?|inicia|inicie|despertar?)( o| meu| o meu)? (computador|pc|desktop)$").matches(t))
             return LocalCommand.WakePc
+        if (Regex("^(por favor,? )?(pode )?(desligar?|desligue|desliga ai)( o| meu| o meu)? (computador|pc|desktop)( (por favor|agora|pra mim|para mim))*$").matches(t))
+            return LocalCommand.PowerOffPc
         if (Regex("^(boa noite|modo noturno|modo noite|ativar? (o )?modo noturno)$").matches(t)) return LocalCommand.Night(true)
         if (Regex("^(bom dia|sair do modo noturno|desativar? (o )?modo noturno)$").matches(t)) return LocalCommand.Night(false)
 

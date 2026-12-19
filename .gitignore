@@ -8,6 +8,7 @@ env/
 
 memory.json
 jarvis.log
+jarvis-2.log
 
 # JARVIS Link: chave privada do certificado, tokens (hash) e auditoria
 link_data/

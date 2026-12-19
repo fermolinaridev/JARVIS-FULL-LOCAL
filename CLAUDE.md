@@ -34,6 +34,7 @@ A versão de referência foi inspecionada a partir do ZIP `JARVIS-FULL-LOCAL-mai
 | `memory.py` | Histórico e fatos persistentes |
 | `notes.py` | Notas e agenda persistentes |
 | `tts_engine.py` | Síntese de voz Coqui XTTS-v2, seleção de dispositivo e cache de condicionamento |
+| `tts_proxy.py`, `tts_worker.py` | Voz em processo separado; o modo jogo o encerra. O Core não pode importar torch nem numpy (meta: até 100 MB no modo jogo) |
 | `audio_listener.py` | Detecção de duas palmas |
 | `frontend/index.html`, `style.css`, `orb.js` | HUD estilo Iron Man, reator central e animações |
 | `frontend/app.js`, `voice.js` | Controle da interface, streaming, reconhecimento e reprodução de voz |

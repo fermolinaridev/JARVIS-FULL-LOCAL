@@ -421,7 +421,7 @@ function showNextConfirm() {
   confirmOverlay.classList.toggle('hidden', !confirmShown);
   if (!confirmShown) return;
   const { command, dangerous, deadline, kind } = confirmShown;
-  $('confirm-title').textContent = kind === 'keyboard' ? 'AUTORIZAR TECLADO' : 'AUTORIZAR COMANDO';
+  $('confirm-title').textContent = kind === 'keyboard' ? 'AUTORIZAR TECLADO' : kind === 'power' ? 'DESLIGAR O COMPUTADOR?' : 'AUTORIZAR COMANDO';
   $('confirm-command').textContent = revealHidden(command);
   $('confirm-command').scrollTop = 0;
   $('confirm-warning').hidden = !dangerous;
@@ -548,6 +548,9 @@ let lastToolDiv = null;
 
 function handleEvent(ev) {
   switch (ev.type) {
+    case 'mode_changed':   // modo jogo: este painel animado usa a placa de vídeo; dá lugar a uma página parada e fecha
+      if (ev.mode === 'gaming') location.replace('/jogo.html?fechar');
+      break;
     case 'tool_call':
       lastToolDiv = appendTool(ev.name, ev.args);
       setState('thinking', `executando ${ev.name}`);

@@ -5,7 +5,7 @@
 | normal | LLM sob demanda e voz carregada (padrão); ao sair de jogo/standby, recarrega a voz |
 | standby | descarrega o LLM e o TTS do JARVIS agora; voltam sob demanda |
 | developer | carrega o LLM e o mantém residente (`JARVIS_DEV_KEEP_ALIVE`, padrão 2h) |
-| gaming | descarrega o LLM e o TTS do JARVIS e recusa turnos de LLM e síntese pelo Link (só comandos diretos e voz pré-gerada no celular) |
+| gaming | descarrega o LLM, encerra o processo da voz, para a ponte de mídia e as palmas (o Core só repassa dados) e recusa turnos de LLM e síntese pelo Link (só comandos diretos e voz pré-gerada no celular) |
 | research | sem efeito automático (benchmarks e experimentos) |
 
 Só mexe nos modelos do próprio JARVIS: nunca em outros modelos do Ollama nem em
@@ -88,7 +88,9 @@ class ModeManager:
         if mode in ("gaming", "standby"):
             effects.append({"effect": "llm_unload", "result": self._call("llm_unload")})
             effects.append({"effect": "tts_unload", "result": self._call("tts_unload")})
-        elif mode == "developer":
+        if (mode == "gaming") != (self.mode == "gaming"):
+            effects.append({"effect": "light", "result": self._call("light", mode == "gaming")})
+        if mode == "developer":
             ka = os.environ.get("JARVIS_DEV_KEEP_ALIVE", "2h")
             effects.append({"effect": "llm_preload", "keep_alive": ka, "result": "carregando"})
             threading.Thread(target=self._preload, args=(ka,), daemon=True, name="mode-preload").start()

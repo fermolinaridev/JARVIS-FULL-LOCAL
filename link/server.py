@@ -34,6 +34,7 @@ from . import API_VERSION, actions
 from .events import DeltaCoalescer, EventHub, Gap
 from .gpu import GpuSampler
 from .devcenter import DevCenter
+from power_off import PowerOff
 from .game import GameManager
 from .media import MediaSessions
 from .layouts import LayoutStore
@@ -710,6 +711,7 @@ class LinkService:
         self.game = GameManager(self.modes, publish=self.publish_all, data_dir=self.data_dir, log=self.log)
         self.dev = DevCenter(self.data_dir, publish=self.publish_all, log=self.log)
         use_source(lambda: self.telemetry(detail=True), self.game.status)
+        self.power = PowerOff(publish=lambda ev: self.publish_all("power.off", ev))
         self.media = MediaSessions()  # ponte GSMTC: só sobe quando alguém pede
         self.layouts = LayoutStore(self.data_dir, action_check=_action_check,
                                    on_change=lambda l: self.publish_all("layout.changed", {"revision": l["revision"]}))
@@ -722,6 +724,7 @@ class LinkService:
         self.notify_desktop({"type": type_.replace(".", "_"), **payload})
 
     def _mode_changed(self, ev: dict[str, Any]) -> None:
+        self.media.pause(ev["mode"] == "gaming")
         payload = {"mode": ev["mode"], "previous": ev["previous"], "by": ev["by"],
                    "effects": ev["effects"], "state": ev["state"]}
         if self.enabled and hasattr(self, "store"):

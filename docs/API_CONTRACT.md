@@ -130,6 +130,7 @@ Detalhes: `WIDGETS.md`.
 | Rota | Escopo | Corpo / resposta |
 |---|---|---|
 | `GET /api/v1/power/info` | `telemetry` | `{hostname, lan:{interface, mac, ip, broadcast, wired, speed_mbps}, wol:{port, windows:{wake_armed, wake_programmable, fast_startup, ready, problems}}}` |
+| `POST /api/v1/power/off` | `actions` | `{"op": "ask"}` → `{state: "ask", confirm, expires_in}`; `{"op": "confirm", "confirm"}` → `{state: "countdown", seconds}` (409 `confirm_invalid` se vencido, usado ou de outro aparelho); `{"op": "cancel"}`. Evento `power.off`: `countdown`, `cancelled`, `off`, `failed` |
 
 O Magic Packet é enviado pelo próprio celular (o Core está desligado nessa hora). Detalhes: `WAKE_ON_LAN.md`.
 
@@ -165,7 +166,7 @@ Detalhes: `DEV_CENTER.md`.
 | `POST /api/v1/notes/sync` | `assistant` | `{"notes":[{id, text, ts}]}` (até 50) → `{accepted, created}`; deduplica pelo `id` |
 
 Modos: `normal`, `standby` (descarrega LLM e voz agora), `developer` (LLM residente por `JARVIS_DEV_KEEP_ALIVE`,
-padrão 2h, carregado em segundo plano), `gaming` (descarrega LLM e voz; `assistant/message` e `assistant/speech`
+padrão 2h, carregado em segundo plano), `gaming` (descarrega LLM e voz, `GET /media` responde "pausado no modo jogo"; `assistant/message` e `assistant/speech`
 respondem `409 mode_blocks_llm`, exceto frases resolvidas sem LLM como clima, volume e mídia, / `mode_blocks_speech`), `research` (sem efeito automático). Só o modelo do JARVIS
 é descarregado: outros modelos do Ollama ficam. O modo é salvo (o `gaming` não sobrevive a um reinício).
 

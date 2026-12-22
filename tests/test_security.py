@@ -318,6 +318,10 @@ class OpenAppTest(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+        front = mock.patch.object(tools, "_bring_to_front")  # não mexe nas janelas de quem roda os testes
+        front.start()
+        self.addCleanup(front.stop)
+
     def test_metacharacters_never_launch(self):
         payloads = ["notepad & calc", "notepad&calc", "x | calc", "x && calc", "x > C:\\a.txt", "%COMSPEC%",
                     "^&calc", '" & calc & "', "x\ncalc", r"\\evil\share\a.exe", "//evil/share/a.exe",

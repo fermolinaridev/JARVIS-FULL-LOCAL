@@ -25,7 +25,7 @@ object WakeOnLan {
         return out
     }
 
-    /** Endereço de broadcast IPv4 de uma rede (ex.: 192.168.15.57/24 → 192.168.15.255). */
+    /** Endereço de broadcast IPv4 de uma rede (ex.: 192.168.50.57/24 → 192.168.50.255). */
     fun broadcastOf(ip: String, prefix: Int): String? {
         val parts = ip.split('.').mapNotNull { it.toIntOrNull() }
         if (parts.size != 4 || prefix !in 8..30) return null

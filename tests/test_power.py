@@ -27,25 +27,25 @@ def nic(mac, ip, mask="255.255.255.0"):
 class LanInterfaceTest(unittest.TestCase):
     def test_prefers_wired_private(self):
         addrs = {
-            "Wi-Fi": nic("AA-BB-CC-DD-EE-01", "192.168.15.80"),
-            "Ethernet": nic("00-E0-07-00-00-01", "192.168.15.57"),
+            "Wi-Fi": nic("AA-BB-CC-DD-EE-01", "192.168.50.80"),
+            "Ethernet": nic("00-E0-07-00-00-01", "192.168.50.57"),
             "vEthernet (WSL)": nic("00-15-5D-00-00-01", "172.20.0.1"),
             "Conexão de Rede Bluetooth": nic("90-DE-80-00-00-01", "169.254.1.2"),
         }
         stats = {k: NS(isup=True, speed=1000) for k in addrs}
         out = power.lan_interface(addrs, stats)
         self.assertEqual((out["interface"], out["mac"], out["broadcast"], out["wired"]),
-                         ("Ethernet", "00:E0:07:00:00:01", "192.168.15.255", True))
+                         ("Ethernet", "00:E0:07:00:00:01", "192.168.50.255", True))
 
     def test_skips_down_public_and_bad_mac(self):
-        addrs = {"Ethernet": nic("00-E0-07-00-00-01", "192.168.15.57"),
+        addrs = {"Ethernet": nic("00-E0-07-00-00-01", "192.168.50.57"),
                  "Ethernet 2": nic("00-00-00-00-00-00", "10.0.0.5"),
                  "Ethernet 3": nic("00-E0-07-00-00-03", "8.8.8.8")}
         stats = {"Ethernet": NS(isup=False, speed=0), "Ethernet 2": NS(isup=True, speed=0), "Ethernet 3": NS(isup=True, speed=0)}
         self.assertIsNone(power.lan_interface(addrs, stats))
 
     def test_mac(self):
-        self.assertEqual(power.normalize_mac("00-e0-07-bf-40-67"), "00:E0:07:BF:40:67")
+        self.assertEqual(power.normalize_mac("00-e0-07-12-34-56"), "00:E0:07:12:34:56")
         self.assertIsNone(power.normalize_mac("FF:FF:FF:FF:FF:FF"))
         self.assertIsNone(power.normalize_mac("00:E0:07"))
 

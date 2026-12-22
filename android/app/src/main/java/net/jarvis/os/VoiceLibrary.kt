@@ -46,6 +46,8 @@ object VoiceLibrary {
     const val PC_OFF_CANCELLED = "Certo, o computador continua ligado."
     const val PC_ALREADY_OFF = "O computador já está fora do ar, senhor."
 
+    const val LOW_BATTERY = "Senhor, o computador desligou e o celular está com pouca bateria. Coloque para carregar."
+
     const val OPENING_SPOTIFY = "Abrindo o Spotify, senhor."
     const val NO_MUSIC_SPOTIFY = "Não há músicas no aparelho, senhor. Abrindo o Spotify."
     const val NO_SPOTIFY = "O Spotify não está instalado no celular, senhor."
@@ -55,7 +57,7 @@ object VoiceLibrary {
         AT_YOUR_SERVICE, NOTE_SAVED, NO_NOTES, NO_TIMERS, NO_TIMERS_TO_CANCEL, NO_ALARMS_TO_CANCEL,
         TIMER_CANCELLED, ALARM_CANCELLED, TIME_UP, CORE_OFFLINE, CORE_FAILED,
         MODE_FAILED, MODE_BLOCKS_LLM, BOOTING, PC_ONLINE, DEV_ATTENTION, WOL_NO_MAC, WOL_NO_NET, WOL_TIMEOUT,
-        PC_OFF_ASK, PC_OFF_GO, PC_OFF_CANCELLED, PC_ALREADY_OFF,
+        PC_OFF_ASK, PC_OFF_GO, PC_OFF_CANCELLED, PC_ALREADY_OFF, LOW_BATTERY,
     ) + MODE_DONE.values
 
     /** Os trechos exatamente como o Speaker os pede (mesma divisão em frases). */

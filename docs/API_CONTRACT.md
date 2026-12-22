@@ -179,7 +179,7 @@ respondem `409 mode_blocks_llm`, exceto frases resolvidas sem LLM como clima, vo
 | `media.play_pause`, `media.next`, `media.previous`, `media.stop`, `volume.mute` | nenhum |
 | `volume.up`, `volume.down` | `steps` 1–20 (4) |
 | `volume.set` | `percent` 0–100 |
-| `app.open` | `name` ∈ bloco de notas, calculadora, explorador, navegador/edge, chrome, firefox, spotify, paint |
+| `app.open` | `name` ∈ bloco de notas, calculadora, explorador, navegador/edge, chrome, firefox, spotify, paint, whatsapp |
 
 `GET /api/v1/actions/status?request_id=…` — registro, ou `404 {"status": "unknown", "core_epoch"}`.
 

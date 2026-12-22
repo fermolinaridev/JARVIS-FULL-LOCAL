@@ -446,9 +446,10 @@ class ActionsTest(LinkTestBase):
         for name, args in [("execute_shell", {"command": "dir"}), ("read_file", {"path": "x"}),
                            ("type_text", {"text": "x"}), ("clipboard_get", {}), ("open_url", {"url": "x"}),
                            ("open_app", {"name": "cmd"}), ("open_app", {"name": "powershell"}),
-                           ("open_app", {"name": r"C:\x\y.exe"}), ("delete_note", {"note_id": "1"})]:
+                           ("open_app", {"name": r"C:\x\y.exe"}), ("delete_note", {"note_id": "1"}),
+                           ("save_playlist", {"name": "x"})]:
             self.assertIsNotNone(pol(name, args), name)
-        for name, args in [("open_app", {"name": "Bloco de Notas"}), ("volume_up", {}), ("get_system_status", {})]:
+        for name, args in [("open_app", {"name": "Bloco de Notas"}), ("open_app", {"name": "WhatsApp"}), ("volume_up", {}), ("get_system_status", {})]:
             self.assertIsNone(pol(name, args), name)
 
 

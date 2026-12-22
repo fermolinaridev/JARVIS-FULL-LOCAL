@@ -22,6 +22,7 @@ import net.jarvis.os.local.LocalNotes
 import net.jarvis.os.local.LocalStore
 import net.jarvis.os.local.LocalPlayer
 import net.jarvis.os.local.LocalWeather
+import net.jarvis.os.local.LowBatteryWatch
 import net.jarvis.os.local.Reminder
 import net.jarvis.os.local.WakeOnLan
 import android.media.AudioAttributes
@@ -99,7 +100,30 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
 
     private val deviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(60)
 
+    // -- aviso: o PC desligou e o celular ficou com pouca carga
+    @Volatile private var battery = -1 to true // (percentual, na energia)
+    @Volatile private var batteryThread: Thread? = null
+
+    fun onBattery(percent: Int, plugged: Boolean) { battery = percent to plugged }
+
+    private fun watchBattery() {
+        val watch = LowBatteryWatch()
+        batteryThread = Thread({
+            try {
+                while (true) {
+                    Thread.sleep(5000)
+                    val (percent, plugged) = battery
+                    if (watch.tick(android.os.SystemClock.elapsedRealtime(), coreOnline(), plugged, percent)) {
+                        emit("low_battery", JSONObject().put("percent", percent))
+                        if (voiceEnabled) speaker.speak(VoiceLibrary.LOW_BATTERY)
+                    }
+                }
+            } catch (_: InterruptedException) { }
+        }, "jarvis-battery").apply { isDaemon = true; start() }
+    }
+
     fun start() {
+        watchBattery()
         clock.publish()
         clock.publishRinging()
         val p = store.load()
@@ -112,6 +136,7 @@ class JarvisController(context: Context, private val emit: (String, JSONObject) 
     }
 
     fun shutdown() {
+        batteryThread?.interrupt()
         player.stop()
         events?.stop()
         speaker.stop()

@@ -1,8 +1,8 @@
-# Status (2026-12-19)
+# Status (2026-12-22)
 
 **Estado:** fases 1–12 do roadmap do JARVIS OS implementadas e testadas no Galaxy A20 pelo USB (detalhes e
 lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação física do usuário (lista abaixo).
-**Branch:** `feat/jarvis-os`, enviado ao GitHub — PR https://github.com/fermolinaridev/JARVIS-FULL-LOCAL/pull/2.
+**Branch:** `main` (o PR #2 do JARVIS OS já foi mesclado); aviso de bateria em `feat/aviso-bateria`.
 
 ## Como usar
 
@@ -13,11 +13,30 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
 3. Voz/texto sem PC: timers, alarmes, notas, hora, "modo gamer", "tocar música no celular", "boa noite",
    "ligue meu computador".
 4. Editor de painéis no PC: `http://127.0.0.1:<porta do HUD>/editor` (fixe a porta com `JARVIS_PORT=8765`).
-   **Clima:** Jundiaí é a cidade padrão (`link_data/weather.json`). Trocar: tocar no cartão do clima ou dizer "muda o
+   **Clima:** a cidade padrão fica só no PC (`link_data/weather.json`). Trocar: tocar no cartão do clima ou dizer "muda o
    clima para Santos". Perguntar: "qual o clima em Londres amanhã?" (até 7 dias, sem LLM, precisa do PC). O nome da
    cidade vai para o Open-Meteo.
    **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
+
+## Abrir WhatsApp e playlists do Spotify no PC (2026-12-22)
+
+- **WhatsApp:** o pedido vinha do celular e o app não estava na lista liberada (`SAFE_APPS`). Agora está; "no PC", "por favor" etc. não atrapalham
+  mais o nome, a janela vem para a frente, e app não liberado recebe uma resposta clara.
+- **Spotify:** abre a playlist salva pelo link, sem busca; não começa a tocar sozinho (`MEDIA.md`). Acabou a tecla de play às cegas e o "Tocando" falso.
+- **Hora e data** vêm direto do relógio: o 4b respondeu 14h38 às 15h38 sem consultar a ferramenta.
+- **IA online grátis (`online_ai.py`):** perguntas gerais vão para a Groq (`openai/gpt-oss-120b`, com busca na web); comandos, notas, memória e
+  arquivos ficam no modelo local, que também responde se faltar chave, internet ou cota. Aparece como ferramenta `pergunta_online`.
+  Chave do usuário em `link_data/groq_key.txt` (lida a cada pergunta). Desligar: esvaziar o arquivo. No modo jogo continua bloqueado.
+  Medido com a chave real (2026-12-22): cerca de 2 s por resposta, busca na web incluída no plano grátis; limite de 100 perguntas/dia e 8 mil
+  tokens/min por modelo (uma pergunta com busca gasta de 3 a 5 mil). Quando o 120b espera a cota, o `gpt-oss-20b` responde; depois, o local.
+
+## Aviso de pouca bateria ao desligar o PC, app 1.7.1 (2026-12-22)
+
+- O PC desligou (Core fora do ar e celular sem energia por 20 s) com o celular abaixo de 30%: avisa por voz e na tela, uma vez. O aviso some
+  ao pôr na tomada, no OK ou em 2 min. Reiniciar só o Core não avisa. Lógica em `LowBatteryWatch.kt`.
+- Testado no A20 simulando 24% e a queda da conexão; falta ver num desligamento real do PC. O app precisa estar aberto.
+- **Decisão do usuário:** não mexer na energia USB da BIOS; ele põe o celular no carregador.
 
 ## Desligar o PC e botão do microfone, app 1.7.0 (2026-12-19)
 
@@ -47,7 +66,7 @@ e troca da cidade padrão, que vai para o Core quando ele volta. A resposta é f
 total); o nome da cidade só aparece no texto. Spotify: atalho na tela inicial, "abre o Spotify" e botões de toque que mandam a tecla de mídia do
 Android; sem o PC, as teclas de mídia da tela inicial e do assistente passam a ser do celular. A música abaixa enquanto o JARVIS fala.
 `minSdk` passou de 24 para 26.
-Testado no A20 com o Core parado: clima (Jundiaí e Santos), troca de cidade, abrir o Spotify, volume. **Não testado:** tocar/pausar/pular no
+Testado no A20 com o Core parado: clima (duas cidades), troca de cidade, abrir o Spotify, volume. **Não testado:** tocar/pausar/pular no
 Spotify e a música abaixando, porque o app do celular ainda está sem login.
 
 ## Voz na placa de vídeo, app 1.4.0 (2026-12-19)
@@ -120,7 +139,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.7.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.7.1). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 

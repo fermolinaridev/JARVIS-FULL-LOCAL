@@ -9,17 +9,17 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from typing import Any, Iterator
 
 import ollama
 import requests
 
+import online_ai
 from config import KEEP_ALIVE, MAX_TOOL_ITERATIONS, MODEL_NAME, NUM_CTX, OLLAMA_HOST, SYSTEM_PROMPT, THINK, USER_TITLE
 from link.hardware import parse as parse_hardware
 from link.weather import parse_request
 from memory import Memory
-from tools import TOOL_SCHEMAS, call_tool
+from tools import TOOL_SCHEMAS, call_tool, find_playlist
 
 # Modo desenvolvedor (link/modes.py) mantém o modelo residente por mais tempo.
 KEEP_ALIVE_OVERRIDE: str | None = None
@@ -34,6 +34,10 @@ def _to_dict(obj: Any) -> Any:
     if hasattr(obj, "dict"):
         return obj.dict()
     return obj
+
+
+# "no PC", "aqui no computador", "por favor": diz onde ou como, não faz parte do nome pedido.
+_PLACE = re.compile(r"(?:\s*,?\s+(?:(?:aqui\s+)?(?:no|pelo|do)\s+(?:meu\s+)?(?:pc|computador)|por favor|p(?:a)?ra mim|agora))+$")
 
 
 class Brain:
@@ -129,6 +133,11 @@ class Brain:
         if re.search(r"\b(o que|qual|le|leia|mostra|ler)\b.*\b(area de transferencia|clipboard)\b", norm):
             return self._exec_clipboard()
 
+        # ---- HORA E DATA ---- (o 4b às vezes responde sem consultar o relógio, e erra)
+        m = re.match(r"^(?:jarvis[, ]+)?(?:(?:me )?(?:diz|diga|fala|fale) )?(?:(que horas (?:sao|tem)|que hora e|horas)|(?:em )?que dia (?:e hoje|(?:da semana )?e hoje|da semana e|hoje e|estamos)|qual (?:e )?(?:a data|o dia) (?:de )?hoje)(?: agora)?(?: por favor)?$", norm)
+        if m:
+            return self._exec_clock(hour=bool(m.group(1)))
+
         # ---- DESLIGAR O PC ---- (a própria ferramenta pede a confirmação na tela)
         if re.match(r"^(jarvis[, ]+)?(por favor[, ]+)?(pode(s)? )?(desligar?|desligue)( o| meu| o meu)? (computador|pc)( por favor| agora| pra mim| para mim)*$", norm):
             return self._exec_intent("shutdown_pc", {}, f"Desligando o computador, {USER_TITLE}.")
@@ -170,13 +179,23 @@ class Brain:
 
         # ---- SPOTIFY ----
         # "tocar X no spotify" / "toca X no spotify" / "spotify X"
+        spoken = _PLACE.sub("", norm)
+        m = re.match(r"^(?:jarvis[, ]+)?(?:salva|salvar|guarda|guardar)\s+(?:a\s+|essa\s+|esta\s+)?playlist\s+(?:como\s+)?(.+)$", spoken)
+        if m:
+            return self._exec_save_playlist(m.group(1).strip())
+        # "abre/toca a playlist X no meu spotify": exige "spotify" ou uma playlist salva (o resto pode ser do YouTube)
+        m = re.match(r"^(?:jarvis[, ]+)?(?:por favor[, ]+)?(?:(?:abr[aei]r?|toc\w+|coloc\w+|p[oõ]e|bota\w*|inicia\w*|pesquis\w+|procur\w+|busc\w+)\s+(?:e\s+)?)+(?:pra\s+tocar\s+)?(?:a\s+|o\s+|uma\s+|na\s+)?(?:minha\s+)?play\s?list\s+(?:d[aeo]\s+)?(.+)$", spoken)
+        if m:
+            name = re.sub(r"\s+(?:(?:no|na|do|pelo)\s+)?(?:meu\s+)?spotify\b.*$", "", m.group(1)).strip()
+            if name and (name != m.group(1).strip() or find_playlist(name)):
+                return self._exec_spotify_open(name, playlist=True)
         m = re.search(r"\b(?:toca\w*|coloca\w*|p[oõ]e)\s+(?:aquela\s+(?:do|de|da)\s+|musica\s+(?:do|de|da)\s+|m[uú]sica\s+(?:do|de|da)\s+)?(.+?)\s+(?:no|na|pelo|pela)\s+spotify\b", norm)
         if m:
             query = m.group(1).strip()
-            return self._exec_spotify_play(query)
+            return self._exec_spotify_open(query)
         m = re.search(r"\bspotify\b.*?(?:tocar|toca|coloca|p[oõ]e)\s+(.+)$", norm)
         if m:
-            return self._exec_spotify_play(m.group(1).strip())
+            return self._exec_spotify_open(m.group(1).strip())
         # "abrir spotify" / "abre o spotify"
         if re.search(r"\babr[ei]r?\b.*\bspotify\b|^\s*spotify\s*$", norm):
             return self._exec_intent("spotify", {},
@@ -198,7 +217,7 @@ class Brain:
 
         # ---- APPS ----
         # "abre o notepad" / "abrir bloco de notas" / "abre calculadora"
-        m = re.match(r"^\s*(?:abr[ei]r?|abrir|inicia|iniciar|liga|ligar)\s+(?:o|a|os|as)?\s*(.+)$", norm)
+        m = re.match(r"^\s*(?:jarvis[, ]+)?(?:abr[aei]r?|inicia|iniciar|liga|ligar)\s+(?:(?:o|a|os|as)\s+)?(?:(?:app|aplicativo|programa)\s+(?:d[aeo]\s+)?)?(.+)$", spoken)
         if m:
             target = m.group(1).strip()
             # Pula casos que já tratamos acima
@@ -214,7 +233,9 @@ class Brain:
         result = call_tool(tool_name, args)
         yield {"type": "tool_result", "name": tool_name, "result": result}
         if tool_name == "open_app" and not json.loads(result).get("ok"):
-            confirm_msg = f"Não consegui abrir {args.get('name')}, {USER_TITLE}."
+            blocked = "não está liberado" in str(json.loads(result).get("error"))
+            confirm_msg = (f"Pelo celular eu não posso abrir {args.get('name')}, {USER_TITLE}. Peça no próprio computador." if blocked
+                           else f"Não consegui abrir {args.get('name')}, {USER_TITLE}.")
         if tool_name == "shutdown_pc" and not json.loads(result).get("ok"):
             confirm_msg = f"O computador continua ligado, {USER_TITLE}."
         if tool_name == "remember" and not json.loads(result).get("ok"):
@@ -224,6 +245,21 @@ class Brain:
             yield {"type": "token", "text": ch}
         yield {"type": "assistant_end", "full_text": confirm_msg}
         self.memory.add_message("assistant", confirm_msg)
+
+    def _exec_clock(self, hour: bool) -> Iterator[dict]:
+        yield {"type": "tool_call", "name": "get_current_time", "args": {}}
+        result = call_tool("get_current_time", {})
+        yield {"type": "tool_result", "name": "get_current_time", "result": result}
+        now = json.loads(result)
+        if hour:
+            h, mi = (int(x) for x in now["time"].split(":"))
+            msg = f"{'É' if h == 1 else 'São'} {h} hora{'' if h in (0, 1) else 's'}".replace("São 0 hora", "É meia-noite")
+            msg += (f" e {mi} minuto{'' if mi == 1 else 's'}" if mi else "") + f", {USER_TITLE}."
+        else:
+            y, mo, d = now["date"].split("-")
+            month = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")[int(mo) - 1]
+            msg = f"Hoje é {now['weekday']}, {int(d)} de {month} de {y}, {USER_TITLE}."
+        yield from self._say(msg)
 
     def _exec_clipboard(self) -> Iterator[dict]:
         yield {"type": "tool_call", "name": "clipboard_get", "args": {}}
@@ -257,21 +293,32 @@ class Brain:
         yield {"type": "assistant_end", "full_text": msg}
         self.memory.add_message("assistant", msg)
 
-    def _exec_spotify_play(self, query: str) -> Iterator[dict]:
-        """Spotify search + auto-play: abre busca, espera carregar, dá play."""
-        # 1) Abre busca no spotify
+    def _exec_spotify_open(self, query: str, playlist: bool = False) -> Iterator[dict]:
+        """Abre a playlist salva ou a busca. Não aperta play: a tecla de mídia retomaria outra música (ou pausaria a atual)."""
         yield {"type": "tool_call", "name": "spotify", "args": {"query": query}}
         result = call_tool("spotify", {"query": query})
         yield {"type": "tool_result", "name": "spotify", "result": result}
-        # 2) Aguarda 2s pro app carregar e tenta dar play (best-effort)
-        time.sleep(2.0)
-        yield {"type": "tool_call", "name": "media_play_pause", "args": {}}
-        result2 = call_tool("media_play_pause", {})
-        yield {"type": "tool_result", "name": "media_play_pause", "result": result2}
-        msg = f"Tocando '{query}' no Spotify, {USER_TITLE}."
+        data = json.loads(result)
+        if not data.get("ok"):
+            msg = f"Não consegui abrir o Spotify, {USER_TITLE}."
+        elif data.get("playlist"):
+            msg = f"Playlist {data['playlist']} aberta no Spotify, {USER_TITLE}. É só dar o play."
+        elif playlist:
+            msg = f"Ainda não tenho o link da playlist {query}, {USER_TITLE}. Abri a busca no Spotify."
+        else:
+            msg = f"Abri a busca por {query} no Spotify, {USER_TITLE}. É só escolher e dar o play."
+        yield from self._say(msg)
+
+    def _exec_save_playlist(self, name: str) -> Iterator[dict]:
+        yield {"type": "tool_call", "name": "save_playlist", "args": {"name": name}}
+        result = call_tool("save_playlist", {"name": name})
+        yield {"type": "tool_result", "name": "save_playlist", "result": result}
+        yield from self._say(f"Playlist {name} salva, {USER_TITLE}." if json.loads(result).get("ok") else
+                             f"Não salvei, {USER_TITLE}. No computador, copie o link da playlist no Spotify e peça de novo por lá.")
+
+    def _say(self, msg: str) -> Iterator[dict]:
         yield {"type": "assistant_start"}
-        for ch in msg:
-            yield {"type": "token", "text": ch}
+        yield {"type": "token", "text": msg}
         yield {"type": "assistant_end", "full_text": msg}
         self.memory.add_message("assistant", msg)
 
@@ -294,6 +341,15 @@ class Brain:
 
         # 2) Caso contrário, fluxo normal com o LLM
         self.memory.add_message("user", user_input)
+
+        # Pergunta geral, com a chave da Groq configurada: só ela sai do PC. Qualquer falha segue no modelo local.
+        if online_ai.is_general_question(user_input) and online_ai.available():
+            yield {"type": "tool_call", "name": "pergunta_online", "args": {}}
+            answer = online_ai.ask(user_input, USER_TITLE)
+            yield {"type": "tool_result", "name": "pergunta_online", "result": json.dumps({"ok": answer is not None})}
+            if answer is not None:
+                yield from self._say(answer)
+                return
 
         for _ in range(MAX_TOOL_ITERATIONS):
             full_content = ""

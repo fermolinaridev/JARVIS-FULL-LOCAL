@@ -184,6 +184,8 @@ def shutdown_pc() -> dict[str, Any]:
 
 def read_file(path: str, max_chars: int = 8000) -> dict[str, Any]:
     p = Path(path).expanduser()
+    if p.resolve().is_relative_to(PLAYLISTS_FILE.parent.resolve()):
+        return {"path": str(p), "error": "pasta com chaves e tokens do JARVIS: não pode ser lida por aqui."}
     if not p.exists():
         return {"path": str(p), "error": "arquivo não encontrado."}
     if not p.is_file():
@@ -425,6 +427,28 @@ def _resolve_windows_app(name: str) -> str | None:
     return f"shell:AppsFolder\\{app_id}" if app_id else None
 
 
+def _bring_to_front(name: str) -> None:
+    """Traz a janela do app aberto. O Core roda em segundo plano e o Windows costuma segurar a troca de foco."""
+    wanted = _fold(name)
+    time.sleep(1.0)
+    try:
+        import pygetwindow as gw
+        ours = [w for w in gw.getAllWindows() if w.visible and _fold(w.title).endswith(wanted)]
+        current = _foreground_window()
+        if not ours or (current and any(w._hWnd == current[0] for w in ours)):
+            return
+        win = min(ours, key=lambda w: len(w.title))
+        # O Windows só aceita a troca de quem gerou a última entrada: VK_NONAME não digita nem aciona nada.
+        u = _user32()
+        u.keybd_event(0xFC, 0, 0, 0)
+        u.keybd_event(0xFC, 0, _KEYEVENTF_KEYUP, 0)
+        if win.isMinimized:
+            win.restore()
+        _restore_foreground(win._hWnd)
+    except Exception:
+        pass  # o app já foi aberto; a janela na frente é só conforto
+
+
 def open_app(name: str) -> dict[str, Any]:
     """Abre um aplicativo pelo nome (alias, PATH ou menu Iniciar) ou caminho."""
     name = str(name).strip()
@@ -441,6 +465,7 @@ def open_app(name: str) -> dict[str, Any]:
                 return {"ok": False, "error": f"aplicativo '{name}' não encontrado.", "target": target}
             # ShellExecute, sem passar por cmd.exe: não há metacaractere a interpretar.
             os.startfile(resolved)
+            _bring_to_front(name)
         else:
             subprocess.Popen([target])
         return {"ok": True, "opened": target}
@@ -695,13 +720,69 @@ def youtube(query: str = "") -> dict[str, Any]:
     return open_url(url)
 
 
+# Playlists do usuário: {"Nome falado": "ID do Spotify"}. Local e fora do Git.
+PLAYLISTS_FILE = Path(os.environ.get("JARVIS_LINK_DATA") or Path(__file__).resolve().parent / "link_data") / "playlists.json"
+_PLAYLIST_LINK = re.compile(r"(?:open\.spotify\.com/(?:intl-[a-z-]+/)?playlist/|spotify:playlist:)([A-Za-z0-9]{22})(?![A-Za-z0-9])")
+
+
+def _load_playlists() -> dict[str, str]:
+    try:
+        data = json.loads(PLAYLISTS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9]{22}", v)}
+
+
+def find_playlist(name: str) -> tuple[str, str] | None:
+    """(nome, id) da playlist salva: nome igual ou, com duas palavras ou mais, a única que tenha todas elas."""
+    wanted = _fold(name)
+    saved = _load_playlists()
+    for n, pid in saved.items():
+        if _fold(n) == wanted:
+            return n, pid
+    words = set(wanted.split())
+    hits = [(n, pid) for n, pid in saved.items() if len(words) > 1 and words <= set(_fold(n).split())]
+    return hits[0] if len(hits) == 1 else None
+
+
+def save_playlist(name: str) -> dict[str, Any]:
+    """Guarda a playlist cujo link do Spotify está na área de transferência."""
+    name = " ".join(str(name).split())[:80]
+    m = _PLAYLIST_LINK.search(str(clipboard_get().get("text") or ""))
+    if not name or not m:
+        return {"ok": False, "error": "copie antes o link da playlist no Spotify (Compartilhar > Copiar link)."}
+    data = {n: pid for n, pid in _load_playlists().items() if _fold(n) != _fold(name)}
+    data[name] = m.group(1)
+    try:
+        PLAYLISTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = PLAYLISTS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, PLAYLISTS_FILE)
+    except OSError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "playlist": name}
+
+
 def spotify(query: str = "") -> dict[str, Any]:
     """Abre o Spotify (app desktop via URI; web player se não houver).
-    Se `query` for dado, faz busca; senão abre a home."""
+    `query` com o nome de uma playlist salva abre a própria playlist; outro texto faz a busca; vazio abre a home.
+
+    Só abre: o Spotify proíbe comandar a reprodução por voz pela API dele, então o play é do usuário."""
+    found = find_playlist(query) if query else None
+    if found:
+        name, pid = found
+        try:
+            os.startfile(f"spotify:playlist:{pid}")
+            return {"ok": True, "via": "app", "playlist": name, "playing": False}
+        except (OSError, AttributeError):
+            return {**open_url(f"https://open.spotify.com/playlist/{pid}"), "playlist": name, "playing": False}
     # 1) Tenta o app desktop via protocolo spotify:
     try:
         if query:
-            os.startfile(f"spotify:search:{query}")
+            # sem codificar, o Spotify só lê até o primeiro espaço
+            os.startfile("spotify:search:" + urllib.parse.quote(query, safe=""))
         else:
             os.startfile("spotify:")
         return {"ok": True, "via": "app", "query": query or None}
@@ -904,7 +985,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         {"url": {"type": "string"}}, ["url"]),
     _fn("youtube", "Abre o YouTube. Use `query` pra buscar um vídeo (ex: 'AC/DC Thunderstruck'). Sem query, abre a home.",
         {"query": {"type": "string"}}),
-    _fn("spotify", "Abre o Spotify. Use `query` pra buscar uma música, álbum ou artista (ex: 'AC/DC'). Sem query, abre o app.",
+    _fn("spotify", "Abre o Spotify; não começa a tocar. Use `query` com o nome completo da playlist, música, álbum ou artista. Sem query, abre o app.",
         {"query": {"type": "string"}}),
 
     # Volume e mídia
@@ -966,6 +1047,7 @@ TOOL_REGISTRY: dict[str, Callable[..., Any]] = {
     "open_url": open_url,
     "youtube": youtube,
     "spotify": spotify,
+    "save_playlist": save_playlist,
     # Volume e mídia
     "volume_up": volume_up,
     "volume_down": volume_down,

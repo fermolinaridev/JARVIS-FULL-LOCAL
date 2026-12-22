@@ -24,6 +24,7 @@ import tools
 SAFE_APPS = {
     "bloco de notas", "notepad", "calculadora", "calc", "explorador", "explorer",
     "navegador", "edge", "chrome", "firefox", "spotify", "paint",
+    "whatsapp",  # só abre a janela no PC; mensagens nunca passam por aqui
 }
 
 # Ferramentas que um turno remoto pode usar. Só leitura, mídia, volume e dados

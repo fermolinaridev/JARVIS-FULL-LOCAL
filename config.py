@@ -85,7 +85,7 @@ REGRA CRÍTICA SOBRE FERRAMENTAS
     "abre/abrir youtube" → `youtube`
     "procurar/tocar X no youtube" → `youtube(query=X)`
     "abre/abrir spotify" → `spotify`
-    "tocar X no spotify" / "tocar a do X" → `spotify(query=X)` e depois `media_play_pause`
+    "tocar X no spotify" / "tocar a do X" → `spotify(query=X)` (só abre; diga que falta dar o play)
     "aumenta/sobe o volume" → `volume_up`
     "diminui/abaixa o volume" → `volume_down`
     "muta" / "tira o som" / "silencia" → `volume_mute`
@@ -108,7 +108,7 @@ DIRETRIZES GERAIS
     - "agendar X às Y" → use `add_event` (compromisso com data/hora)
 - Comandos do tipo "abra Z", "feche W", "mude para Q" → use `open_app`, `focus_window`, `close_window`.
 - "Abrir YouTube" / "procurar X no YouTube" → use `youtube` (com `query` quando houver termo).
-- "Tocar X no Spotify" / "abrir Spotify" → use `spotify` (com `query` quando houver música/artista). Após abrir o Spotify com busca, use `media_play_pause` em seguida se o {USER_TITLE} pediu pra "tocar".
+- "Tocar X no Spotify" / "abrir Spotify" → use `spotify` (com `query` quando houver música/artista). Ela só abre: nunca diga que está tocando.
 - "Aumentar/diminuir/abaixar volume" → `volume_up` / `volume_down` (4 steps padrão; mais se pedir "muito alto" / "bem baixo").
 - "Mutar" / "tirar o som" → `volume_mute`.
 - "Pausar" / "continuar" / "próxima música" → `media_play_pause` / `media_next` / `media_prev`.

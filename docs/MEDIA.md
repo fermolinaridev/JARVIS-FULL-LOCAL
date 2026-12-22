@@ -44,6 +44,9 @@ Estado em 2026-12-19. Código: `link/media.py`, `link/media_sessions.ps1`, `andr
 - Voz: "abre o Spotify" só abre o app (no celular se o PC estiver fora ou se disser "no celular"). "Toca música" sem arquivos no aparelho também o abre.
 - Não há controle **por voz** do Spotify (nem de outros serviços): pedidos com "spotify", "youtube", "PC" ou
   "computador" nunca são tratados pelo player local, e o Media Center não ganhou comandos de voz para eles.
+- **Playlists no PC:** "abre a playlist X no Spotify" abre a própria playlist pelo link oficial (`spotify:playlist:ID`). Os links ficam em
+  `link_data/playlists.json` (local). Para salvar outra: no Spotify, Compartilhar → Copiar link; no JARVIS **do PC**, "salva a playlist X".
+  **O play é do usuário:** a política de desenvolvedor do Spotify (seção III.3) proíbe controlar o Spotify por voz, então não usamos a API dele.
 - Nada de conteúdo de streaming vai para modelos de IA.
 
 ## Verificado

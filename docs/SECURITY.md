@@ -77,6 +77,7 @@
 | Pedidos de permissão dos agentes | só avisam no celular; nunca aprovam nada |
 | Modos operacionais | `POST /modes/set` exige escopo `actions` e é idempotente; só descarrega o modelo do próprio JARVIS |
 | Layout (`/api/v1/layout`) | aparelho só lê; gravação só pelo editor local (Host/Origin do HUD); tipos e tamanhos fechados, cores `#rrggbb`, nomes sem marcação; atalhos só com IDs do catálogo de ações e parâmetros validados |
+| IA online (Groq, opcional) | Só com a chave do usuário em `link_data/groq_key.txt`. Sai apenas a pergunta geral (e até 3 trocas anteriores que já foram online); frase que cita o usuário, notas, agenda, arquivos ou o PC fica no modelo local. O filtro é por palavras, não é garantia: não dite segredos. `read_file` recusa a pasta `link_data` |
 | Mídia do PC | API oficial GSMTC; nada vai para o LLM; sem controle por voz do Spotify (só abre o app oficial) |
 | Wake-on-LAN | só broadcast na rede local; o Core apenas informa o MAC a aparelhos pareados; nada exposto à internet; diagnóstico do Windows só de leitura |
 | Desligar o PC | escopo `actions` + código de uso único, 45 s, só do aparelho que pediu; contagem de 10 s cancelável; auditado; nunca forçado; o LLM de um turno remoto não tem essa ferramenta |

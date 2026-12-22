@@ -1,8 +1,8 @@
-# Status (2026-12-19)
+# Status (2026-12-22)
 
 **Estado:** fases 1–12 do roadmap do JARVIS OS implementadas e testadas no Galaxy A20 pelo USB (detalhes e
 lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação física do usuário (lista abaixo).
-**Branch:** `feat/jarvis-os`, enviado ao GitHub — PR https://github.com/fermolinaridev/JARVIS-FULL-LOCAL/pull/2.
+**Branch:** `main` (o PR #2 do JARVIS OS já foi mesclado); aviso de bateria em `feat/aviso-bateria`.
 
 ## Como usar
 
@@ -18,6 +18,13 @@ lacunas em `ROADMAP.md`). Falta o que depende de decisão, download ou ação f�
    cidade vai para o Open-Meteo.
    **Deitado:** o app gira sozinho; Menu → TELA fixa em pé ou deitado.
 5. Menu (☰): voz, notas, modo noturno, **modo quiosque** (PIN), abrir ao ligar, tela inicial, configurações.
+
+## Aviso de pouca bateria ao desligar o PC, app 1.7.1 (2026-12-22)
+
+- O PC desligou (Core fora do ar e celular sem energia por 20 s) com o celular abaixo de 30%: avisa por voz e na tela, uma vez. O aviso some
+  ao pôr na tomada, no OK ou em 2 min. Reiniciar só o Core não avisa. Lógica em `LowBatteryWatch.kt`.
+- Testado no A20 simulando 24% e a queda da conexão; falta ver num desligamento real do PC. O app precisa estar aberto.
+- **Decisão do usuário:** não mexer na energia USB da BIOS; ele põe o celular no carregador.
 
 ## Desligar o PC e botão do microfone, app 1.7.0 (2026-12-19)
 
@@ -120,7 +127,7 @@ Cada fase foi conferida no A20 com capturas de tela; o que **não** foi testado 
 - Modo jogo: sem LLM e sem voz sintetizada; clima, hora, volume e mídia respondem (só em texto, fora as frases guardadas).
 - Notebook do Kaggle não executado (precisa da sua conta).
 - `adb shell svc power stayon usb` ligado no A20 para desenvolvimento (desfazer: `svc power stayon false`).
-- APK de release assinado no A20 (1.7.0). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
+- APK de release assinado no A20 (1.7.1). Falta o usuário copiar a chave para um lugar seguro (`RELEASE.md`).
 
 ## Reverter
 

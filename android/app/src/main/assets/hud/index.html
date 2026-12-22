@@ -721,6 +721,13 @@
     </div>
   </div>
 
+  <!-- PC desligou e o celular está com pouca carga -->
+  <div id="lowbat" class="overlay">
+    <h2 id="lowbat-t"></h2>
+    <p>O computador desligou. Coloque o celular para carregar, senão o alarme pode não tocar amanhã.</p>
+    <div class="row"><button id="lowbat-ok" class="btn">OK</button></div>
+  </div>
+
   <!-- Menu -->
   <div id="menu" class="overlay">
     <h2>JARVIS OS</h2>
@@ -1140,7 +1147,19 @@
     if (d.state && d.state.real) S.modes = d.state;
     S.modeBusy = null; drawHome();
   };
-  handlers.battery = function (d) { S.battery = d; drawHome(); };
+  handlers.battery = function (d) { S.battery = d; if (d.plugged) lowClose(); drawHome(); };
+  // Fecha sozinho: aviso aberto impediria a tela de escurecer e gastaria a bateria que falta.
+  var lowTimer = 0;
+  function lowClose() { clearTimeout(lowTimer); show('lowbat', false); }
+  handlers.low_battery = function (d) {
+    wake();
+    $('lowbat-t').textContent = 'BATERIA EM ' + d.percent + '%';
+    note('Bateria em ' + d.percent + '%. Coloque o celular para carregar.');
+    if (document.activeElement) document.activeElement.blur();
+    show('lowbat', true);
+    clearTimeout(lowTimer); lowTimer = setTimeout(lowClose, 120000);
+  };
+  $('lowbat-ok').onclick = lowClose;
   handlers.notes_synced = function (d) { note(d.count + (d.count === 1 ? ' nota sincronizada' : ' notas sincronizadas') + ' com o PC'); drawHome(); };
   var mb = document.querySelectorAll('.mode');
   for (var mi = 0; mi < mb.length; mi++) mb[mi].onclick = function () {
@@ -1811,6 +1830,7 @@
     on: function (type, data) { var h = handlers[type]; if (h) h(data || {}); },
     back: function () {
       if ($('ring').className.indexOf('show') >= 0) { B.stopRinging(); show('ring', false); }
+      else if ($('lowbat').className.indexOf('show') >= 0) lowClose();
       else if ($('notes').className.indexOf('show') >= 0) show('notes', false);
       else if ($('weather').className.indexOf('show') >= 0) show('weather', false);
       else if ($('autop').className.indexOf('show') >= 0) show('autop', false);

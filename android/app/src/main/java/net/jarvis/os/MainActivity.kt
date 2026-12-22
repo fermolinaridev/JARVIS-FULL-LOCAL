@@ -156,10 +156,12 @@ class MainActivity : Activity() {
             val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
             val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             val temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            controller.onBattery(if (level >= 0) level * 100 / scale else -1, plugged)
             deliver("battery", JSONObject()
                 .put("percent", if (level >= 0) level * 100 / scale else JSONObject.NULL)
                 .put("charging", status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
-                .put("plugged", i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+                .put("plugged", plugged)
                 .put("temp_c", if (temp != Int.MIN_VALUE) temp / 10.0 else JSONObject.NULL))
         }
     }

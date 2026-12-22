@@ -87,10 +87,14 @@ HUD → botão **LINK** → **Parear novo dispositivo**. Aparecem o código (8 d
 
 `./scripts/setup_android.sh [devices|connect|diagnose|install APK]`. adb: `brew install android-platform-tools`.
 
-## Alimentação e energia (fase 5, não testado)
+## Alimentação e energia (fase 5, parcial)
 
-- O USB **não** transmite dados com o PC desligado; pode ou não alimentar (depende de 5VSB/ErP na BIOS da
-  Pichau H610M-T, da porta e do estado S3/S4/S5). Testar fisicamente; não alterar a BIOS automaticamente.
+- O USB **não** transmite dados com o PC desligado e, ao que tudo indica, a porta usada pelo A20 também **não carrega** (PC de
+  referência, Pichau H610M-T): com o PC desligado desde 20/12/2026 13:09, o celular apagou por falta de bateria e perdeu um
+  alarme. O usuário preferiu não mexer na BIOS (ErP / energia USB em S4/S5) e usar o carregador da tomada; o app avisa se o PC
+  desligar com o celular abaixo de 30%.
+- Com o PC desligado, nenhum programa do JARVIS consegue escolher qual porta fica ligada. Para alimentar só o celular: hub USB com
+  fonte própria, em tomada que não seja desligada, que carregue mesmo sem o PC (não testado).
 - Wake-on-LAN: testar suspensão, hibernação e desligamento completo separadamente; Ethernet recomendada.
 
 ## Problemas comuns

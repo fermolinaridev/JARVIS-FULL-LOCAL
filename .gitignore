@@ -21,3 +21,6 @@ tools/
 
 # modelo de voz do Android (scripts/get_vosk_model.ps1 baixa e confere)
 android/app/src/main/assets/vosk-pt/
+
+# permissões do Claude Code desta máquina (caminhos e usuário locais)
+.claude/settings.local.json
